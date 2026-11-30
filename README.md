@@ -121,7 +121,9 @@ The range is saved with the fit.
    - **Save** writes the fit and closes the window;
    - **Next** writes the fit if it changed and opens the next spectrum of the main list (after the last one it
      continues with the first), so the whole series can be fitted in one pass; spectra passed over without peaks get
-     no fit file;
+     no fit file. If the next spectrum has no fitted peaks yet (no fit file, or one without peaks), the current peaks
+     carry over to it as a starting point, provided it shows the same physical quantity (e.g. ~P and integrated dP/dH are both P); they are written
+     only when you press Next or Save there;
    - **Discard** (or closing the window) leaves without saving; if there are unsaved changes it asks first.
 
 A saved fit is loaded again whenever that spectrum is opened for fitting, so you can continue later. **Reload** brings

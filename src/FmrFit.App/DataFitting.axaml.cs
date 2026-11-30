@@ -275,10 +275,12 @@ public partial class DataFitting : Window
 
     /// <summary>
     /// Shows work file <paramref name="index"/> of <see cref="WorkFiles"/> with the peaks of its saved fit, if any.
-    /// A fit file that cannot be read leaves no peaks and a message.
+    /// A fit file that cannot be read leaves no peaks and a message. Without a fit file, or with one that has no peaks,
+    /// <paramref name="carry"/> (the previous file's peaks, if any) becomes the starting fit, unsaved until Next or Save.
     /// </summary>
-    private void LoadWorkFile(int index, bool keepView = false)
+    private void LoadWorkFile(int index, bool keepView = false, IReadOnlyList<Peak>? carry = null)
     {
+        var carriedFrom = Path.GetFileName(WorkFilePath);
         _current = index;
         _data = WorkFile is { } workFile ? SignalCalculus.DisplayedColumn(workFile) : [];
         if (!keepView)
@@ -288,6 +290,7 @@ public partial class DataFitting : Window
         var peaks = new List<Peak>();
         var range = DataRange;
         (int Iterations, string ExitReason)? fitted = null;
+        var readFailed = false;
         if (FitFilePath is { } fitPath && File.Exists(fitPath))
         {
             try
@@ -305,9 +308,19 @@ public partial class DataFitting : Window
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
             {
                 _status = $"Could not load {Path.GetFileName(fitPath)}: {ex.Message}";
+                readFailed = true;
             }
         }
-        else if (WorkFile is { } current)
+
+        // The previous file's peaks carry over to a file without fitted peaks; their errors belonged to the old data.
+        var carried = !readFailed && peaks.Count == 0 && carry is { Count: > 0 };
+        if (carried)
+        {
+            peaks = carry!.Select(p => p with { Errors = null }).ToList();
+            fitted = null;
+            _status = $"Peaks carried over from {carriedFrom}, not saved yet.";
+        }
+        else if (peaks.Count == 0 && !readFailed && WorkFile is { } current)
         {
             // Not fitted yet: offer the line shape of the quantity shown, e.g. Lorentzian derivative for dP/dH,
             // Lorentzian for ~P or integrated dP/dH.
@@ -318,7 +331,7 @@ public partial class DataFitting : Window
         _peaks = peaks;
         _range = range;
         SyncRangeBoxes();
-        _dirty = false;
+        _dirty = carried;
         var result = Statistics();
         if (fitted is { } f)
             result = result with { Iterations = f.Iterations, ExitReason = f.ExitReason };
@@ -369,16 +382,28 @@ public partial class DataFitting : Window
 
     /// <summary>
     /// Saves only if the fit changed, so stepping through files creates no fit files for unfitted ones. Changes that
-    /// leave no peaks are saved only over an existing fit file (e.g. all its peaks removed).
+    /// leave no peaks are saved only over an existing fit file (e.g. all its peaks removed). If the next file has no
+    /// fitted peaks, the current peaks carry over to it when it shows the same physical quantity; they are written only
+    /// when Next or Save is pressed there.
     /// </summary>
     private void NextButton_Click(object? sender, RoutedEventArgs e)
     {
         if (WorkFiles.Count == 0)
             return;
         var save = _dirty && (_peaks.Count > 0 || FitFilePath is { } p && File.Exists(p));
-        if (!save || SaveFit())
-            LoadWorkFile((_current + 1) % WorkFiles.Count);
+        if (save && !SaveFit())
+            return;
+        var next = (_current + 1) % WorkFiles.Count;
+        var carry = next != _current && CanCarryTo(WorkFiles[next].File) ? _peaks.ToList() : null;
+        LoadWorkFile(next, carry: carry);
     }
+
+    /// <summary>
+    /// True if the current peaks suit <paramref name="other"/>'s displayed data: the same physical quantity, so the same
+    /// line shapes (e.g. ~P as recorded and integrated dP/dH are both P, though stored in mV and mV·Oe).
+    /// </summary>
+    private bool CanCarryTo(WorkFile other) =>
+        WorkFile is { } current && MeasuredQuantity.Order(other) == MeasuredQuantity.Order(current);
 
     /// <summary>Closes without saving; <see cref="OnClosing"/> asks first if there are unsaved changes.</summary>
     private void DiscardButton_Click(object? sender, RoutedEventArgs e) => Close();
