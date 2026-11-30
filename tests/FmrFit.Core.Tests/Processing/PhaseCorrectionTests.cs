@@ -96,9 +96,11 @@ public class PhaseCorrectionTests
     /// <summary>
     /// Up/down sweep at ±50 Oe/s whose signal lags the field by <paramref name="delay"/>: peak in X at 2500 Oe,
     /// linear background in Y (both in the true, lagged field), optionally a step at 1300 Oe with its own phase
-    /// (like low-field absorption), then a phase error <paramref name="phaseError"/> applied.
+    /// (like low-field absorption), optionally a drift linear in time (<paramref name="xDrift"/>, <paramref name="yDrift"/>
+    /// per second), then a phase error <paramref name="phaseError"/> applied.
     /// </summary>
-    private static FmrMeasurement LaggedSweep(double delay, double phaseError, bool lowFieldStep = false)
+    private static FmrMeasurement LaggedSweep(double delay, double phaseError, bool lowFieldStep = false,
+        double xDrift = 0, double yDrift = 0)
     {
         const double rate = 50, start = 1000, top = 4000, dt = 0.2;
         var turn = (top - start) / rate;
@@ -115,8 +117,8 @@ public class PhaseCorrectionTests
             time.Add(t);
             field.Add(FieldAt(t));
             var step = lowFieldStep ? Math.Tanh((lagged - 1300) / 30) : 0;
-            x.Add(1 / (1 + u * u) + 0.3 + 0.3 * step);
-            y.Add(-0.2 + 1e-3 * (lagged - start) + 0.2 * step);
+            x.Add(1 / (1 + u * u) + 0.3 + 0.3 * step + xDrift * t);
+            y.Add(-0.2 + 1e-3 * (lagged - start) + 0.2 * step + yDrift * t);
         }
 
         var (rx, ry) = PhaseCorrection.Rotate([.. x], [.. y], -phaseError);
@@ -171,6 +173,82 @@ public class PhaseCorrectionTests
         Assert.InRange(window.Center, 2400, 2600);
         Assert.InRange(window.HalfWidth, 5, 200);
         Assert.False(window.Contains(1300, PhaseCorrection.ResonanceWindowWidths));
+    }
+
+    /// <summary>Drift per second in X and Y used by the drift tests (the sweep takes 120 s, the peak in X is 1).</summary>
+    private const double XDrift = 0.01, YDrift = -0.02;
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(4.0)]
+    [InlineData(-25.0)]
+    public void Linear_drift_in_time_does_not_bias_the_estimate(double phaseError)
+    {
+        const double delay = 0.5;
+        var m = LaggedSweep(delay, phaseError, xDrift: XDrift, yDrift: YDrift);
+        var sweeps = FieldSweeps.FromMeasurement(m);
+        var correction = SweepLagCorrection.FieldCorrectionFor(sweeps, delay);
+
+        var atResonance = PhaseCorrection.EstimateAtResonance(sweeps, correction);
+        var fieldOnly = PhaseCorrection.EstimateMinYVariance(m.Field, m.X, m.Y);
+
+        Assert.Equal(phaseError, atResonance, 0.05);
+        Assert.True(Math.Abs(fieldOnly - phaseError) > 1, $"field-only estimate {fieldOnly} should be pulled by the drift");
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-60.0)]
+    public void Estimate_with_time_removes_a_linear_drift_exactly(double phaseError)
+    {
+        var m = LaggedSweep(0, phaseError, xDrift: XDrift, yDrift: YDrift);
+
+        Assert.Equal(phaseError, PhaseCorrection.EstimateMinYVariance(m.Field, m.X, m.Y, m.Time), 6);
+    }
+
+    [Fact]
+    public void Resonance_window_is_found_with_drift_between_sweeps()
+    {
+        var sweeps = FieldSweeps.FromMeasurement(LaggedSweep(0, 0, xDrift: XDrift, yDrift: YDrift));
+
+        var window = ResonanceWindow.Find([
+            (sweeps.Up.Field, sweeps.Up.X, sweeps.Up.Y),
+            (sweeps.Down.Field, sweeps.Down.X, sweeps.Down.Y)]);
+
+        Assert.NotNull(window);
+        Assert.InRange(window.Center, 2400, 2600);
+    }
+
+    [Fact]
+    public void Sample_45GHz_resonance_window_is_not_at_the_sweep_ends()
+    {
+        // The up sweep starts at ~133 Oe and the down sweep ends at ~200 Oe, 250 s later and ~70 µV lower in Y:
+        // sorted together by field, these points made the steepest "slope" (window at ~204 Oe). The resonance is a dip
+        // in X at ~10.5 kOe.
+        var m = FmrCsvReader.Read(Path.Combine(AppContext.BaseDirectory, "data", "MERV_5.1_18mm_45G.csv"));
+        var sweeps = FieldSweeps.FromMeasurement(m);
+
+        var window = ResonanceWindow.Find([
+            (sweeps.Up.Field, sweeps.Up.X, sweeps.Up.Y),
+            (sweeps.Down.Field, sweeps.Down.X, sweeps.Down.Y)]);
+
+        Assert.NotNull(window);
+        Assert.InRange(window.Center, 9800, 11000);
+    }
+
+    [Fact]
+    public void Sample_45GHz_with_drift_estimate()
+    {
+        // Y drifts by about −3e-7 V/s and the sweeps are offset; with a field-only background in a window that mixed
+        // both sweeps, the estimate landed at the low-field end of the sweep (~158°). The resonance (~10.5 kOe) is
+        // almost entirely in X at the recorded phase.
+        var m = FmrCsvReader.Read(Path.Combine(AppContext.BaseDirectory, "data", "MERV_5.1_18mm_45G.csv"));
+        var sweeps = FieldSweeps.FromMeasurement(m);
+        var correction = Math.Round(SweepLagCorrection.Estimate(sweeps).FieldCorrection, 1);
+
+        var phase = m.Metadata.LockInPhaseDeg!.Value + PhaseCorrection.EstimateAtResonance(sweeps, correction);
+
+        Assert.Equal(168.0, phase, 0.3);
     }
 
     [Fact]
