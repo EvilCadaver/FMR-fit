@@ -367,9 +367,16 @@ public partial class DataFitting : Window
             Close();
     }
 
+    /// <summary>
+    /// Saves only if the fit changed, so stepping through files creates no fit files for unfitted ones. Changes that
+    /// leave no peaks are saved only over an existing fit file (e.g. all its peaks removed).
+    /// </summary>
     private void NextButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (WorkFiles.Count > 0 && SaveFit())
+        if (WorkFiles.Count == 0)
+            return;
+        var save = _dirty && (_peaks.Count > 0 || FitFilePath is { } p && File.Exists(p));
+        if (!save || SaveFit())
             LoadWorkFile((_current + 1) % WorkFiles.Count);
     }
 

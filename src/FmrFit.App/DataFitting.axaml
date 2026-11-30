@@ -20,7 +20,7 @@
                             Click="SaveButton_Click" />
                     <Button Grid.Column="1" Name="NextButton" Content="Next"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            ToolTip.Tip="Save the fit and open the next work file of the main list (after the last, the first)"
+                            ToolTip.Tip="Save the fit if it changed and open the next work file of the main list (after the last, the first)"
                             Click="NextButton_Click" />
                     <Button Grid.Column="2" Name="DiscardButton" Content="Discard"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"

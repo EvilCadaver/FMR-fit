@@ -119,8 +119,9 @@ The range is saved with the fit.
    the same spectrum, and σ with the noise level of the measurement.
 5. Then use the buttons at the top:
    - **Save** writes the fit and closes the window;
-   - **Next** writes the fit and opens the next spectrum of the main list (after the last one it continues with the
-     first), so the whole series can be fitted in one pass;
+   - **Next** writes the fit if it changed and opens the next spectrum of the main list (after the last one it
+     continues with the first), so the whole series can be fitted in one pass; spectra passed over without peaks get
+     no fit file;
    - **Discard** (or closing the window) leaves without saving; if there are unsaved changes it asks first.
 
 A saved fit is loaded again whenever that spectrum is opened for fitting, so you can continue later. **Reload** brings
