@@ -27,7 +27,8 @@ In the main window press **Import data…**. In the import window:
    default) or **~P** (a signal proportional to the absorbed power).
 3. Check the corrections on the right: **sweep correction** (lag between the up and down sweeps), **lock-in phase**,
    which sweeps to use, backgrounds, the field grid and optional power normalization. **Auto** buttons estimate the
-   values; the plot shows the processed X signal (red). Opening a file estimates the sweep correction and the phase;
+   values; the plot shows the processed X signal (red). Opening a file estimates the sweep correction and the phase
+   (the phase that keeps Y closest to 0 over the whole measurement, both sweeps, backgrounds included);
    the field background starts at 0 and is estimated only by its Auto button. If the best sweep match lies at an end
    of the search window (`lag_search_min_s`, `lag_search_max_s`), the automatic alignment has failed: the correction
    is set to 0 and a message asks you to judge it yourself. The square **−90** and **+90** buttons beside the phase

@@ -740,10 +740,7 @@ public partial class DataImport : Window
     {
         if (_measurement is null)
             return;
-        // Uses the current sweep correction, so estimate that first.
-        var delta = _sweeps is not null
-            ? PhaseCorrection.EstimateAtResonance(_sweeps, Correction)
-            : PhaseCorrection.EstimateMinYVariance(_measurement.Field, _measurement.X, _measurement.Y);
+        var delta = PhaseCorrection.EstimateMinY(_measurement.X, _measurement.Y);
         PhaseInput.Value = Math.Round(PhaseCorrection.Normalize(_filePhase + delta), 1);
     }
 
