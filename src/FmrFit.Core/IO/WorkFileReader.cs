@@ -146,7 +146,24 @@ public static class WorkFileReader
             [.. signal],
             calculus ? [.. integral] : null,
             calculus ? [.. derivative] : null,
-            Get(meas, "recorded_signal") ?? "dP/dH");
+            Get(meas, "recorded_signal") ?? "dP/dH",
+            Temperature(Get(meas, WorkFileWriter.TemperatureKey)));
+    }
+
+    /// <summary>
+    /// Parses "avg; start; end; setpoint" (°C); null if absent (older files) or if a temperature is not a number. An
+    /// empty or missing setpoint is null.
+    /// </summary>
+    private static WorkFileTemperature? Temperature(string? text)
+    {
+        if (text is null)
+            return null;
+        var parts = text.Split(';', StringSplitOptions.TrimEntries);
+        if (parts.Length < 3 || !TryNumber(parts[0], out var average) || !TryNumber(parts[1], out var start)
+            || !TryNumber(parts[2], out var end))
+            return null;
+        double? setpoint = parts.Length > 3 && TryNumber(parts[3], out var s) ? s : null;
+        return new WorkFileTemperature(average, start, end, setpoint);
     }
 
     private static bool IsKnownSection(string name) =>

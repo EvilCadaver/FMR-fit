@@ -86,6 +86,32 @@ public class WorkFileTests
     }
 
     [Fact]
+    public void Temperature_round_trips_on_one_line_after_the_power()
+    {
+        var file = Sample() with { Temperature = new WorkFileTemperature(19.6036928970045, 19.59878, 19.60346, 19) };
+
+        var text = WriteToString(file);
+
+        Assert.Contains("# power_dBm = 15\n# temperature_avg_start_end_set_C = 19.6036928970045; 19.59878; 19.60346; 19\n", text);
+        Assert.Equal(file.Temperature, WorkFileReader.Read(new StringReader(text)).Temperature);
+    }
+
+    [Fact]
+    public void Temperature_without_setpoint_or_without_any_round_trips()
+    {
+        var noSetpoint = Sample() with { Temperature = new WorkFileTemperature(20, 19.5, 20.5, null) };
+        Assert.Contains("# temperature_avg_start_end_set_C = 20; 19.5; 20.5; \n", WriteToString(noSetpoint));
+        Assert.Equal(noSetpoint.Temperature, RoundTrip(noSetpoint).Temperature);
+
+        Assert.Contains("# temperature_avg_start_end_set_C = \n", WriteToString(Sample()));
+        Assert.Null(RoundTrip(Sample()).Temperature);
+
+        // Work files written before temperatures existed have no such entry.
+        var old = string.Join('\n', WriteToString(Sample()).Split('\n').Where(l => !l.StartsWith("# temperature")));
+        Assert.Null(WorkFileReader.Read(new StringReader(old)).Temperature);
+    }
+
+    [Fact]
     public void Smoothing_round_trips_and_is_off_when_missing()
     {
         var file = Sample() with

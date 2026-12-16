@@ -24,6 +24,13 @@ public sealed class ProjectFolderTests : IDisposable
     }
 
     [Fact]
+    public void Unique_path_keeps_the_whole_sample_name_with_its_suffix()
+    {
+        Assert.Equal("MM100610_cprllH_20C_46GHz.csv",
+            Path.GetFileName(ProjectFolder.UniquePath(_temp, "MM100610_cprllH_20C", 46, "x")));
+    }
+
+    [Fact]
     public void Unique_path_uses_fallbacks_and_sanitizes_names()
     {
         Assert.Equal("source_unknownGHz.csv", Path.GetFileName(ProjectFolder.UniquePath(_temp, null, null, "source")));

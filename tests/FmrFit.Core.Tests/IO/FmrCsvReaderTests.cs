@@ -183,6 +183,63 @@ public class FmrCsvReaderTests
         Assert.Equal(2.016000E+2, m.Field[^1]);
     }
 
+    [Fact]
+    public void Reads_temperature_and_setpoint_columns_of_kept_rows()
+    {
+        var m = ReadText("""
+            Time,Field,X,Y,T,Tset
+            s,Oe,V,V,degC,degC
+            1.0E+0,1.5E+2,-2.0E-6,3.0E-6,1.96E+1,1.9E+1
+            1.0E+0,1.5E+2,-2.0E-6,3.0E-6,5.00E+1,5.0E+1
+            2.0E+0,1.6E+2,-2.5E-6,3.5E-6,1.97E+1,2.0E+1
+            """);
+
+        Assert.Equal([1.0, 2.0], m.Time);
+        Assert.Equal([19.6, 19.7], m.TemperatureC!);
+        Assert.Equal([19.0, 20.0], m.TemperatureSetpointC!);
+    }
+
+    [Fact]
+    public void Files_without_temperature_columns_have_none()
+    {
+        var m = ReadText("""
+            Time,Field,X,Y,R,theta
+            1.0E+0,1.5E+2,-2.0E-6,3.0E-6,9,9
+            """);
+
+        Assert.Null(m.TemperatureC);
+        Assert.Null(m.TemperatureSetpointC);
+    }
+
+    [Fact]
+    public void Reads_46GHz_sample_file_with_temperature_and_the_whole_sample_name()
+    {
+        var m = FmrCsvReader.Read(Path.Combine(DataDir, "MM100610_cprllH_20C_46G.csv"));
+
+        Assert.Equal("MM100610_cprllH_20C", m.Metadata.SampleName);
+        Assert.Equal(46, m.Metadata.FrequencyGHz);
+        Assert.Equal(15, m.Metadata.PowerDbm);
+        Assert.Equal("c ll H, heating test", m.Metadata.Comment);
+        Assert.Equal(96.6, m.Metadata.LockInPhaseDeg);
+
+        Assert.Equal(m.Count, m.TemperatureC!.Length);
+        Assert.Equal(m.Count, m.TemperatureSetpointC!.Length);
+        // First kept row is file line 11; the last row is the last line.
+        Assert.Equal(8.889255E-1, m.Time[0]);
+        Assert.Equal(1.959878E+1, m.TemperatureC[0]);
+        Assert.Equal(1.960346E+1, m.TemperatureC[^1]);
+        Assert.All(m.TemperatureSetpointC, t => Assert.Equal(19, t));
+    }
+
+    [Fact]
+    public void Reads_42GHz_sample_file_without_temperature()
+    {
+        var m = FmrCsvReader.Read(Path.Combine(DataDir, "MM100610_cprllH_42G.csv"));
+
+        Assert.Null(m.TemperatureC);
+        Assert.Null(m.TemperatureSetpointC);
+    }
+
     public static TheoryData<string> DataFiles()
     {
         var data = new TheoryData<string>();

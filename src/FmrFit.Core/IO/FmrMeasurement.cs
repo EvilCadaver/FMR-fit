@@ -31,13 +31,17 @@ public sealed record FmrMetadata(
 /// <param name="X">In-phase lock-in signal (V).</param>
 /// <param name="Y">Quadrature lock-in signal (V).</param>
 /// <param name="SkippedRepeatedRows">Rows dropped because their time stamp repeated the previous row's.</param>
+/// <param name="TemperatureC">Sample temperature (°C) from the "T" column; null if the file has none.</param>
+/// <param name="TemperatureSetpointC">Temperature setpoint (°C) from the "Tset" column; null if the file has none.</param>
 public sealed record FmrMeasurement(
     FmrMetadata Metadata,
     double[] Time,
     double[] Field,
     double[] X,
     double[] Y,
-    int SkippedRepeatedRows)
+    int SkippedRepeatedRows,
+    double[]? TemperatureC = null,
+    double[]? TemperatureSetpointC = null)
 {
     public int Count => Time.Length;
 }

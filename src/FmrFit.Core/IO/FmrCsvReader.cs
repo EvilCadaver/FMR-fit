@@ -8,11 +8,12 @@ namespace FmrFit.Core.IO;
 /// Sample Name, MM100610_cprllH                     &lt;- preamble, any number of lines
 /// Freq, 29, GHz, Power, 15, dBm, &lt;free comment, may contain line breaks&gt;
 /// SR850: f = 25 Hz, phase = 96.5 deg, ..., tc = 300 ms, 12dB/oct
-/// Time,Field,X,Y,R,theta      &lt;- column header, located by name
-/// s,Oe,V,V,V,deg              &lt;- optional units row
+/// Time,Field,X,Y,R,theta      &lt;- column header, located by name; newer files: Time,Field,X,Y,T,Tset
+/// s,Oe,V,V,V,deg              &lt;- optional units row (newer files: s,Oe,V,V,degC,degC)
 /// 1.59E-5,1.523E+2,...        &lt;- data
 /// </code>
-/// Only Time, Field, X and Y are read; other columns (R, theta) are ignored.
+/// Time, Field, X and Y are required. The temperature T and its setpoint Tset (°C) are read if present; other columns
+/// (R, theta) are ignored.
 /// The first <see cref="DefaultSkippedLeadingRows"/> data rows are discarded: they can hold
 /// leftovers from the previous run (stale time or field) and the field settling at the start.
 /// After that, a data row whose Time equals the previous kept row's Time is a stale repeat of
@@ -23,6 +24,9 @@ public static class FmrCsvReader
     public const int DefaultSkippedLeadingRows = 5;
 
     private static readonly string[] RequiredColumns = ["Time", "Field", "X", "Y"];
+
+    /// <summary>Optional columns: sample temperature and its setpoint (°C).</summary>
+    private const string TemperatureColumn = "T", SetpointColumn = "Tset";
 
     /// <summary>The free comment starts after this marker (end of the "Power, 15, dBm," entry).</summary>
     private const string CommentStartMarker = "dBm,";
@@ -42,6 +46,7 @@ public static class FmrCsvReader
 
         var preamble = new List<string>();
         int[]? columnIndex = null;
+        int temperatureIndex = -1, setpointIndex = -1;
         var headerWidth = 0;
         var lineNumber = 0;
         string? line;
@@ -54,6 +59,8 @@ public static class FmrCsvReader
             if (columnIndex is not null)
             {
                 headerWidth = cells.Length;
+                temperatureIndex = ColumnIndex(cells, TemperatureColumn);
+                setpointIndex = ColumnIndex(cells, SetpointColumn);
                 break;
             }
             preamble.Add(line);
@@ -66,6 +73,8 @@ public static class FmrCsvReader
         var field = new List<double>();
         var x = new List<double>();
         var y = new List<double>();
+        var temperature = new List<double>();
+        var setpoint = new List<double>();
         var skipped = 0;
         var firstRowAfterHeader = true;
 
@@ -106,12 +115,18 @@ public static class FmrCsvReader
             field.Add(ParseNumber(cells, columnIndex[1], lineNumber));
             x.Add(ParseNumber(cells, columnIndex[2], lineNumber));
             y.Add(ParseNumber(cells, columnIndex[3], lineNumber));
+            if (temperatureIndex >= 0)
+                temperature.Add(ParseNumber(cells, temperatureIndex, lineNumber));
+            if (setpointIndex >= 0)
+                setpoint.Add(ParseNumber(cells, setpointIndex, lineNumber));
         }
 
         return new FmrMeasurement(
             ParseMetadata(preamble),
             [.. time], [.. field], [.. x], [.. y],
-            skipped);
+            skipped,
+            temperatureIndex >= 0 ? [.. temperature] : null,
+            setpointIndex >= 0 ? [.. setpoint] : null);
     }
 
     private static string[] SplitCells(string line) =>
@@ -123,13 +138,16 @@ public static class FmrCsvReader
         var indices = new int[RequiredColumns.Length];
         for (var i = 0; i < RequiredColumns.Length; i++)
         {
-            indices[i] = Array.FindIndex(cells,
-                c => string.Equals(c, RequiredColumns[i], StringComparison.OrdinalIgnoreCase));
+            indices[i] = ColumnIndex(cells, RequiredColumns[i]);
             if (indices[i] < 0)
                 return null;
         }
         return indices;
     }
+
+    /// <summary>Index of the header cell equal to <paramref name="name"/> (case ignored), or −1.</summary>
+    private static int ColumnIndex(string[] cells, string name) =>
+        Array.FindIndex(cells, c => string.Equals(c, name, StringComparison.OrdinalIgnoreCase));
 
     private static bool TryParseNumber(string text, out double value) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);

@@ -8,7 +8,8 @@ public static class WorkFileFactory
     /// <summary>
     /// Runs <see cref="XSignalProcessing.Process"/> with the given corrections and settings and packs the result
     /// (signal in mV, with its integral and derivative over field) together with the measurement's metadata and the
-    /// processing used, including which of the three columns to display.
+    /// processing used, including which of the three columns to display, and the temperature summary if the
+    /// measurement logged one (<see cref="MeasurementTemperature"/>).
     /// </summary>
     /// <param name="sourcePath">Full path of the measurement file, stored in the work file.</param>
     /// <param name="phaseDeg">Absolute lock-in phase used; the rotation is relative to the file's recorded phase.</param>
@@ -70,6 +71,7 @@ public static class WorkFileFactory
             millivolts,
             SignalCalculus.Integrate(field, millivolts),
             SignalCalculus.Differentiate(field, millivolts),
-            RecordedSignalText.ToText(recorded));
+            RecordedSignalText.ToText(recorded),
+            MeasurementTemperature.Summarize(measurement));
     }
 }

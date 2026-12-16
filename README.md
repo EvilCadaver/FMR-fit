@@ -22,7 +22,9 @@ project (and export the spectra for 3D plots if needed).
 In the main window press **Import data…**. In the import window:
 
 1. **Open…** (Ctrl+O) a measurement CSV (the lock-in logger file with its `Freq, …, GHz` and `SR850:` header lines).
-   Frequency, power and lock-in settings are read from the header.
+   Frequency, power and lock-in settings are read from the header. Newer logger files have the columns
+   `Time,Field,X,Y,T,Tset` (sample temperature and its setpoint, °C) instead of `R,theta`; the measurement info then
+   shows the **Temperature**: the mean, first and last value, and the setpoint at the start.
 2. Set **Recorded** in the measurement info to what the lock-in measured: **dP/dH** (field modulation, the
    default) or **~P** (a signal proportional to the absorbed power).
 3. Check the corrections on the right: **sweep correction** (lag between the up and down sweeps), **lock-in phase**,
@@ -65,9 +67,10 @@ All work files of the sample you are working on live in one folder, `Projects/Cu
 
 - When running from a source checkout it is `<repository>/Projects/Current` (the `Projects` folder is git-ignored);
   otherwise it is next to the program (`<exe folder>/Projects/Current`). It is created on first start.
-- Work files are named `[sample]_[frequency]GHz.csv`; a second import of the same sample and frequency gets
-  `(01)`, `(02)`, ….
-- They are plain CSV: `#` comment lines (source file, measurement metadata, what was recorded, the original header
+- Work files are named `[sample]_[frequency]GHz.csv`, with the whole sample name from the header (e.g.
+  `MM100610_cprllH_20C_46GHz.csv`); a second import of the same sample and frequency gets `(01)`, `(02)`, ….
+- They are plain CSV: `#` comment lines (source file, measurement metadata, what was recorded, the temperature as
+  `temperature_avg_start_end_set_C = avg; start; end; setpoint` (empty without a T column), the original header
   and every processing setting, including smoothing and the chosen display), then the header row
   `H_Oe,V_mV,Int_mV_Oe,dVdH_mV_per_Oe` and the data: the processed signal (mV), its integral over field (running sum
   from the first point, mV·Oe) and its derivative (mV/Oe). The data never include the display offset; it is

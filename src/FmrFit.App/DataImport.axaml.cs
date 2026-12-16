@@ -250,7 +250,7 @@ public partial class DataImport : Window
         _measurement = null;
         _sweeps = null;
         SetEnabledForMeasurement();
-        ShowInfo(FmrMetadata.Empty, null);
+        ShowInfo(FmrMetadata.Empty, null, null);
         Redraw(autoScale: true);
     }
 
@@ -425,7 +425,7 @@ public partial class DataImport : Window
             StatusText.Text += $". No sweep correction: {ex.Message}";
         }
 
-        ShowInfo(measurement.Metadata, _sweeps);
+        ShowInfo(measurement.Metadata, _sweeps, MeasurementTemperature.Summarize(measurement));
         SetEnabledForMeasurement();
         var lagFailed = false;
 
@@ -519,17 +519,23 @@ public partial class DataImport : Window
             Redraw(autoScale: false);
     }
 
-    private void ShowInfo(FmrMetadata info, FieldSweeps? sweeps)
+    private void ShowInfo(FmrMetadata info, FieldSweeps? sweeps, WorkFileTemperature? temperature)
     {
         const string missing = "–";
         FrequencyText.Text = info.FrequencyGHz is { } f ? $"{f.ToString(CultureInfo.InvariantCulture)} GHz" : missing;
         PowerText.Text = info.PowerDbm is { } p ? $"{p.ToString(CultureInfo.InvariantCulture)} dBm" : missing;
+        TemperatureText.Text = temperature is { } t
+            ? $"avg {Celsius(t.AverageC)}\nstart {Celsius(t.StartC)}, end {Celsius(t.EndC)}"
+              + (t.SetpointC is { } set ? $"\nsetpoint {Celsius(set)}" : "")
+            : missing;
         SweepRateText.Text = sweeps is null
             ? missing
             : $"up {sweeps.UpRate:F1} Oe/s\ndown {sweeps.DownRate:F1} Oe/s";
         SampleText.Text = info.SampleName ?? missing;
         CommentText.Text = info.Comment ?? missing;
         LockInText.Text = info.LockInSettings.Count > 0 ? string.Join('\n', info.LockInSettings) : missing;
+
+        static string Celsius(double value) => $"{value.ToString("0.00", CultureInfo.InvariantCulture)} °C";
     }
 
     private void AutoCorrectionButton_Click(object? sender, RoutedEventArgs e)

@@ -32,6 +32,21 @@ public class WorkFileFactoryTests
     }
 
     [Fact]
+    public void Temperature_comes_from_the_measurement_if_it_has_one()
+    {
+        var heated = FmrCsvReader.Read(Path.Combine(AppContext.BaseDirectory, "data", "MM100610_cprllH_20C_46G.csv"));
+        var sweeps = FieldSweeps.FromMeasurement(heated);
+        var settings = Settings() with { Grid = XSignalProcessing.GuessGrid(sweeps, 0, SweepSelection.UpAndDown) };
+
+        var file = WorkFileFactory.Create("46G.csv", heated, sweeps, 0, 96.6, settings, normalizePower: false, DateTimeOffset.Now);
+
+        Assert.Equal(MeasurementTemperature.Summarize(heated), file.Temperature);
+        Assert.Equal("MM100610_cprllH_20C", file.Metadata.SampleName);
+        Assert.Null(WorkFileFactory.Create("42G.csv", Measurement, Sweeps, 21, 97.4, Settings(), normalizePower: false,
+            DateTimeOffset.Now).Temperature);
+    }
+
+    [Fact]
     public void Records_the_processing_used()
     {
         var file = WorkFileFactory.Create("42G.csv", Measurement, Sweeps, 21, 97.4, Settings(), normalizePower: false, DateTimeOffset.Now);

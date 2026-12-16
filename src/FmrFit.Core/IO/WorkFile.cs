@@ -39,6 +39,13 @@ public sealed record WorkFileProcessing(
     double DisplayOffset = 0,
     bool DisplayOffsetApplied = false);
 
+/// <summary>Sample temperature during a measurement (°C), from its T and Tset columns.</summary>
+/// <param name="AverageC">Mean temperature over the kept data rows.</param>
+/// <param name="StartC">Temperature of the first kept row.</param>
+/// <param name="EndC">Temperature of the last kept row.</param>
+/// <param name="SetpointC">Setpoint of the first kept row; null if the file has no setpoint column.</param>
+public sealed record WorkFileTemperature(double AverageC, double StartC, double EndC, double? SetpointC);
+
 /// <summary>
 /// A processed measurement as stored in the project folder: the original file's metadata, the processing used,
 /// and the interpolated signal. See <see cref="WorkFileWriter"/> for the file format.
@@ -51,6 +58,8 @@ public sealed record WorkFileProcessing(
 /// <param name="DerivativeMvPerOe">Derivative of the signal over field (mV/Oe), or null if the file has no such column.</param>
 /// <param name="Recorded">What the measurement recorded: "dP/dH" or "~P" (set by the user at import); "dP/dH" for
 /// older files.</param>
+/// <param name="Temperature">Sample temperature, or null if the measurement has no temperature column (also in older
+/// work files).</param>
 public sealed record WorkFile(
     WorkFileSource Source,
     FmrMetadata Metadata,
@@ -61,4 +70,5 @@ public sealed record WorkFile(
     double[] SignalMv,
     double[]? IntegralMvOe = null,
     double[]? DerivativeMvPerOe = null,
-    string Recorded = "dP/dH");
+    string Recorded = "dP/dH",
+    WorkFileTemperature? Temperature = null);

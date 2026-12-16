@@ -62,7 +62,7 @@
                     <!-- Right margin keeps the overlay scrollbar off the inputs. -->
                     <StackPanel Spacing="8" Margin="0,0,16,0">
                         <TextBlock Text="Measurement" FontWeight="SemiBold" FontSize="15" />
-                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
                               ColumnSpacing="10" RowSpacing="4">
                             <TextBlock Grid.Row="0" Text="Sample" Opacity="0.7" />
                             <SelectableTextBlock Grid.Row="0" Grid.Column="1" Name="SampleText" Text="–"
@@ -71,11 +71,15 @@
                             <SelectableTextBlock Grid.Row="1" Grid.Column="1" Name="FrequencyText" Text="–" />
                             <TextBlock Grid.Row="2" Text="Power" Opacity="0.7" />
                             <SelectableTextBlock Grid.Row="2" Grid.Column="1" Name="PowerText" Text="–" />
-                            <TextBlock Grid.Row="3" Text="Sweep rate" Opacity="0.7" />
-                            <SelectableTextBlock Grid.Row="3" Grid.Column="1" Name="SweepRateText" Text="–"
+                            <TextBlock Grid.Row="3" Text="Temperature" Opacity="0.7"
+                                       ToolTip.Tip="From the T and Tset columns of the measurement: mean, first and last value of the kept rows, and the setpoint at the start. Saved in the work file." />
+                            <SelectableTextBlock Grid.Row="3" Grid.Column="1" Name="TemperatureText" Text="–"
                                                  TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="4" Text="Recorded" Opacity="0.7" VerticalAlignment="Center" />
-                            <ComboBox Grid.Row="4" Grid.Column="1" Name="RecordedSelector" SelectedIndex="0"
+                            <TextBlock Grid.Row="4" Text="Sweep rate" Opacity="0.7" />
+                            <SelectableTextBlock Grid.Row="4" Grid.Column="1" Name="SweepRateText" Text="–"
+                                                 TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="5" Text="Recorded" Opacity="0.7" VerticalAlignment="Center" />
+                            <ComboBox Grid.Row="5" Grid.Column="1" Name="RecordedSelector" SelectedIndex="0"
                                       HorizontalAlignment="Stretch"
                                       ToolTip.Tip="What the lock-in measured: the field derivative dP/dH (field modulation) or a signal proportional to the absorbed power P. Saved in the work file; the 3D export only combines files that give the same quantity (e.g. integrated dP/dH and ~P are both P)."
                                       SelectionChanged="RecordedSelector_SelectionChanged">

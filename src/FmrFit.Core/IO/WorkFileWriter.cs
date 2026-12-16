@@ -12,6 +12,8 @@ namespace FmrFit.Core.IO;
 /// # [measurement]
 /// # sample = MM100610_cprllH
 /// # recorded_signal = dP/dH                &lt;- what was measured: dP/dH or ~P (chosen at import)
+/// # temperature_avg_start_end_set_C = 19.6037; 19.6172; 19.6035; 19   &lt;- °C; empty without a T column, setpoint
+///                                                                      empty without a Tset column
 /// # comment = first line\nsecond line      &lt;- line breaks escaped as \n, backslashes as \\
 /// # [original header]
 /// # Sample Name, MM100610_cprllH           &lt;- preamble of the measurement file, verbatim
@@ -44,6 +46,7 @@ public static class WorkFileWriter
     internal const string OriginalHeaderSection = "original header";
     internal const string ProcessingSection = "processing";
     internal const string ListSeparator = "; ";
+    internal const string TemperatureKey = "temperature_avg_start_end_set_C";
 
     /// <summary>
     /// Writes to a temporary file next to <paramref name="path"/> and then moves it over <paramref name="path"/>,
@@ -87,6 +90,9 @@ public static class WorkFileWriter
         Entry(writer, "recorded_signal", file.Recorded);
         Entry(writer, "frequency_GHz", Format(m.FrequencyGHz));
         Entry(writer, "power_dBm", Format(m.PowerDbm));
+        Entry(writer, TemperatureKey, file.Temperature is { } t
+            ? string.Join(ListSeparator, Format(t.AverageC), Format(t.StartC), Format(t.EndC), Format(t.SetpointC) ?? "")
+            : null);
         Entry(writer, "lockin_phase_deg", Format(m.LockInPhaseDeg));
         Entry(writer, "sweep_rate_up_Oe_per_s", Format(file.SweepRateUpOePerS));
         Entry(writer, "sweep_rate_down_Oe_per_s", Format(file.SweepRateDownOePerS));
