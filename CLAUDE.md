@@ -53,7 +53,7 @@ Always try to minimize repeated writes to the drive: keep changing state in memo
 dotnet build FmrFit.slnx
 dotnet test FmrFit.slnx
 dotnet run --project src/FmrFit.App
-dotnet publish src/FmrFit.App -p:PublishProfile=win-x64 -p:Version=0.1.6 -o <folder outside the repo>
+dotnet publish src/FmrFit.App -p:PublishProfile=win-x64 -p:Version=0.1.7 -o <folder outside the repo>
 ```
 
 Release settings (single compressed exe) live in the publish profile `src/FmrFit.App/Properties/PublishProfiles/win-x64.pubxml`, not in the `.csproj`, so normal builds stay RID-neutral. The `.csproj` drops all `.pdb` files from any publish.

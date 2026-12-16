@@ -312,7 +312,7 @@ To make a release, publish one self-contained `FmrFit.App.exe` (about 50 MB; no 
 with the `win-x64` profile, into a folder **outside** the repository:
 
 ```
-dotnet publish src/FmrFit.App -p:PublishProfile=win-x64 -p:Version=0.1.6 -o C:\Temp\FMR-fit
+dotnet publish src/FmrFit.App -p:PublishProfile=win-x64 -p:Version=0.1.7 -o C:\Temp\FMR-fit
 ```
 
 ## AI-assisted development
