@@ -109,7 +109,10 @@ The range is saved with the fit.
    its height. The entries work as described under *Number entries* above.
 3. **Fit** fits all peaks together; **Fit selected** fits only the selected peak with the others locked. Both respect
    limits and fixed parameters. A manual change re-evaluates only the peak that changed; the square refresh button
-   next to Fit selected evaluates all peaks again from scratch, recomputes the Result and redraws, without fitting.
+   next to Fit selected sorts the peaks, evaluates them all again from scratch, recomputes the Result and redraws,
+   without fitting. It sorts by position, lowest field at the top, with the background at the end: lines first, then
+   background peaks by position. The tick box in each row of the peak list marks it as **background** (a new linear
+   background starts ticked); a line counts as background even when unticked.
 4. Judge the fit from the residual plot and the **Result** panel:
    - χ² = Σ(data − fit)², the residual sum of squares (mV² for a signal; the square of the data unit otherwise);
    - reduced χ² = χ²/(N − p), N data points, p free parameters; σ = √(reduced χ²) is the typical deviation of data
@@ -151,7 +154,7 @@ They are plain CSV (`#` lines are comments) and open in Excel or any CSV reader:
 # [functions]                      (formula of each line shape used)
 # LorentzianDerivative = f(H) = -A1*4*w*u/(4*u^2 + w^2)^2 - A2*(w^2 - 4*u^2)/(4*u^2 + w^2)^2, with u = H - xc
 # [peak options]
-# peak 1 = LorentzianDerivative; keep_height = yes
+# peak 1 = LorentzianDerivative; keep_height = yes; background = no
 peak,parameter,value,error,unit,min,max,fixed
 1,xc,772.5866870852908,4.010092663719275,Oe,120,12270,no
 1,w,806.6874295118005,8.069403518999392,Oe,0,5022.947341949744,no

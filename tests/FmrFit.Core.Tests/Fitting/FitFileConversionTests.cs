@@ -30,11 +30,12 @@ public class FitFileConversionTests
             Assert.Equal(expected[i].LimitsOrDefault(), actual[i].Limits);
             Assert.Equal(expected[i].Fixed is null ? null : expected[i].Fixed, actual[i].Fixed);
             Assert.Equal(expected[i].KeepHeight, actual[i].KeepHeight);
+            Assert.Equal(expected[i].Background, actual[i].Background);
         }
     }
 
     [Fact]
-    public void Peaks_survive_file_round_trip_with_errors_limits_fixing_and_height_keeping()
+    public void Peaks_survive_file_round_trip_with_errors_limits_fixing_height_keeping_and_background()
     {
         var field = Field();
         var signal = field.Select(h => Lorentzian.Evaluate(h, [5000, 250, 600, 200]) + Gaussian.Evaluate(h, [7500, 0.001, 150, 200])).ToArray();
@@ -42,13 +43,14 @@ public class FitFileConversionTests
         {
             PeakFitter.GuessPeak(Lorentzian, field, signal, []).WithFixed(3, true),
         };
-        peaks.Add(PeakFitter.GuessPeak(Gaussian, field, signal, peaks) with { KeepHeight = false });
+        peaks.Add(PeakFitter.GuessPeak(Gaussian, field, signal, peaks) with { KeepHeight = false, Background = true });
         var result = PeakFitter.Fit(field, signal, peaks);
 
         var file = FitFileConversion.ToFitFile("x.csv", result.Peaks, result, DateTimeOffset.Now);
         var back = FitFileConversion.ToPeaks(RoundTrip(file));
 
         AssertSamePeaks(result.Peaks, back);
+        Assert.Equal([false, true], back.Select(p => p.Background));
         Assert.True(double.IsNaN(back[0].Errors![3])); // fixed: no error
         Assert.Equal(PeakFitter.Evaluate(field, signal, result.Peaks).Fit, PeakFitter.Evaluate(field, signal, back).Fit);
     }

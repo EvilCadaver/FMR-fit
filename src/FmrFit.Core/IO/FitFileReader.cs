@@ -19,7 +19,7 @@ public static class FitFileReader
 
         var fit = new Dictionary<string, string>();
         var formulas = new List<FitFileFormula>();
-        var options = new Dictionary<int, (string Shape, bool KeepHeight)>();
+        var options = new Dictionary<int, (string Shape, bool KeepHeight, bool Background)>();
         string? section = null;
         var lineNumber = 1;
         string? line;
@@ -89,7 +89,7 @@ public static class FitFileReader
                 throw new FormatException($"Peak {n} has no entry in [{FitFileWriter.PeakOptionsSection}].");
             if (!parameters.TryGetValue(n, out var list))
                 throw new FormatException($"Peak {n} has no parameters in the table.");
-            peaks.Add(new FitFilePeak(o.Shape, o.KeepHeight, list));
+            peaks.Add(new FitFilePeak(o.Shape, o.KeepHeight, list, o.Background));
         }
 
         string? Get(string key) => fit.TryGetValue(key, out var v) && v.Length > 0 ? v : null;
@@ -130,20 +130,26 @@ public static class FitFileReader
             TryNumber(text.Trim(), out var v) ? v : throw new FormatException($"Line {lineNumber}: {what} '{text}' is not a number.");
     }
 
-    /// <summary>Parses "LorentzianDerivative; keep_height = yes".</summary>
-    private static (string Shape, bool KeepHeight) ParseOptions(string value, int lineNumber)
+    /// <summary>Parses "LorentzianDerivative; keep_height = yes; background = no"; a missing option is "no".</summary>
+    private static (string Shape, bool KeepHeight, bool Background) ParseOptions(string value, int lineNumber)
     {
         var parts = value.Split(';', StringSplitOptions.TrimEntries);
         var keepHeight = false;
+        var background = false;
         foreach (var part in parts.Skip(1))
         {
             var eq = part.IndexOf('=');
-            if (eq > 0 && part[..eq].Trim() == FitFileWriter.KeepHeightKey)
+            if (eq <= 0)
+                continue;
+            var key = part[..eq].Trim();
+            if (key == FitFileWriter.KeepHeightKey)
                 keepHeight = YesNo(part[(eq + 1)..], lineNumber);
+            else if (key == FitFileWriter.BackgroundKey)
+                background = YesNo(part[(eq + 1)..], lineNumber);
         }
         if (parts[0].Length == 0)
             throw new FormatException($"Line {lineNumber}: missing peak shape.");
-        return (parts[0], keepHeight);
+        return (parts[0], keepHeight, background);
     }
 
     private static bool YesNo(string text, int lineNumber) => text.Trim() switch

@@ -14,15 +14,31 @@ namespace FmrFit.Core.Fitting;
 /// When a width is changed by hand, scale the amplitudes so the peak height stays the same (see
 /// <see cref="PeakScaling"/>). Not used by the fit.
 /// </param>
+/// <param name="Background">
+/// Marks the peak as part of the background; <see cref="PeakSorting"/> puts it after the peaks. Not used by the fit.
+/// </param>
 public sealed record Peak(
     IPeakShape Shape,
     double[] Parameters,
     double[]? Errors = null,
     ParameterRange[]? Limits = null,
     bool[]? Fixed = null,
-    bool KeepHeight = false)
+    bool KeepHeight = false,
+    bool Background = false)
 {
     public double Evaluate(double field) => Shape.Evaluate(field, Parameters);
+
+    /// <summary>Index of the shape's first position parameter (e.g. xc), or −1 if it has none (e.g. a line).</summary>
+    public static int PositionIndex(IPeakShape shape)
+    {
+        for (var k = 0; k < shape.ParameterKinds.Count; k++)
+            if (shape.ParameterKinds[k] == ParameterKind.Position)
+                return k;
+        return -1;
+    }
+
+    /// <summary>The peak's position (e.g. xc), or null if its shape has none.</summary>
+    public double? Position => PositionIndex(Shape) is var k and >= 0 ? Parameters[k] : null;
 
     public double[] Evaluate(double[] field) => field.Select(Evaluate).ToArray();
 
@@ -110,7 +126,8 @@ public static class PeakFitter
     /// <summary>
     /// A new peak of <paramref name="shape"/> placed on what <paramref name="existing"/> peaks leave unexplained, with
     /// default limits; its position is limited to the measured field range and its widths are at least
-    /// <see cref="PeakLimits.MinWidth"/>. Height keeping is on. <paramref name="limitFactor"/> sets the default width and
+    /// <see cref="PeakLimits.MinWidth"/>. Height keeping is on; a shape without a position (a line) starts marked as
+    /// <see cref="Peak.Background"/>. <paramref name="limitFactor"/> sets the default width and
     /// amplitude limits (see <see cref="PeakLimits.Default"/>); shapes with their own limits ignore it.
     /// </summary>
     public static Peak GuessPeak(IPeakShape shape, double[] field, double[] signal, IReadOnlyList<Peak> existing,
@@ -122,7 +139,8 @@ public static class PeakFitter
             ?? (field.Length > 0
                 ? PeakLimits.Default(shape, parameters, field.Min(), field.Max(), limitFactor)
                 : PeakLimits.Default(shape, parameters, factor: limitFactor));
-        return new Peak(shape, parameters, Limits: limits, KeepHeight: true).WithMinimumWidths();
+        return new Peak(shape, parameters, Limits: limits, KeepHeight: true, Background: Peak.PositionIndex(shape) < 0)
+            .WithMinimumWidths();
     }
 
     /// <summary>

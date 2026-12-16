@@ -341,4 +341,14 @@ public class PeakFitterTests
         Assert.Equal(3 * largestWidth, peak.Range(2).Max, 9);
         Assert.Equal(3 * largestWidth, peak.Range(3).Max, 9);
     }
+
+    [Fact]
+    public void GuessPeak_marks_lines_as_background_and_peaks_not()
+    {
+        var field = Field();
+        var signal = Signal(field, 0, [5000, 0.02, 150, 150]);
+
+        Assert.False(PeakFitter.GuessPeak(Shape, field, signal, []).Background);
+        Assert.True(PeakFitter.GuessPeak(new LinearBackground(), field, signal, []).Background);
+    }
 }

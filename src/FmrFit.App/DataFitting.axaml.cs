@@ -219,6 +219,16 @@ public partial class DataFitting : Window
         Update(result, select: index);
     }
 
+    /// <summary>The tick box of a peak list row: marks the peak as background or not (only sorting uses it).</summary>
+    private void PeakItem_BackgroundChanged(object? sender, EventArgs e)
+    {
+        if (sender is not PeakListItem item || _items.IndexOf(item) is not (var index and >= 0) || index >= _peaks.Count)
+            return;
+        _peaks[index] = _peaks[index] with { Background = item.IsBackground };
+        MarkDirty();
+        ShowResult();
+    }
+
     private void RemovePeakButton_Click(object? sender, RoutedEventArgs e)
     {
         var index = SelectedIndex;
@@ -473,7 +483,12 @@ public partial class DataFitting : Window
     private void Update(FitResult result, int select)
     {
         _result = _peaks.Count > 0 ? result : null;
-        _items = new ObservableCollection<PeakListItem>(_peaks.Select((p, i) => new PeakListItem(DescribePeak(i, p, DataPower))));
+        _items = new ObservableCollection<PeakListItem>(_peaks.Select((p, i) =>
+        {
+            var item = new PeakListItem(DescribePeak(i, p, DataPower), p.Background);
+            item.BackgroundChanged += PeakItem_BackgroundChanged;
+            return item;
+        }));
         PeakList.ItemsSource = _items;
         PeakList.SelectedIndex = select;
         FitButton.IsEnabled = RefreshButton.IsEnabled = _peaks.Count > 0;
@@ -707,16 +722,27 @@ public partial class DataFitting : Window
     }
 
     /// <summary>
-    /// Runs the after-a-change routine on demand, with every peak evaluated again from scratch (the stored curves are
-    /// replaced). The peaks are unchanged, so they are not marked unsaved and the last fit's iteration count is kept.
+    /// Sorts the peaks (see <see cref="PeakSorting.Order"/>; the selection stays on the same peak) and runs the
+    /// after-a-change routine on demand, with every peak evaluated again from scratch (the stored curves are replaced).
+    /// Values are unchanged, so the last fit's iteration count is kept; the peaks are marked unsaved only if their order
+    /// changed.
     /// </summary>
     private void RefreshButton_Click(object? sender, RoutedEventArgs e)
     {
         if (_peaks.Count == 0)
             return;
         _curves = PeakCurves.Empty;
-        _result = StatisticsKeepingIterations();
-        RefreshView();
+        var order = PeakSorting.Order(_peaks);
+        if (order.Select((old, i) => old == i).All(same => same))
+        {
+            _result = StatisticsKeepingIterations();
+            RefreshView();
+            return;
+        }
+        var selected = SelectedIndex;
+        _peaks = order.Select(i => _peaks[i]).ToList();
+        MarkDirty();
+        Update(StatisticsKeepingIterations(), select: selected >= 0 ? Array.IndexOf(order, selected) : -1);
     }
 
     /// <summary>
@@ -893,13 +919,7 @@ public partial class DataFitting : Window
         PlaceBands(bands, v => _dataLeft + (v - axisMin) / (axisMax - axisMin) * width, top, axisMin, axisMax, peak.Range(k));
     }
 
-    private static int PositionIndex(Peak peak)
-    {
-        for (var k = 0; k < peak.Shape.ParameterKinds.Count; k++)
-            if (peak.Shape.ParameterKinds[k] == ParameterKind.Position)
-                return k;
-        return -1;
-    }
+    private static int PositionIndex(Peak peak) => Peak.PositionIndex(peak.Shape);
 
     // ---- Plotting ----
 

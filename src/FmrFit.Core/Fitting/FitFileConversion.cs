@@ -28,7 +28,7 @@ public static class FitFileConversion
                 return new FitFileParameter(shape.ParameterNames[k], value, error, ParameterUnits.AsciiOfData(kind, dataFieldPower),
                     range.Min, range.Max, peak.IsFixed(k));
             }).ToList();
-            return new FitFilePeak(shape.Id, peak.KeepHeight, parameters);
+            return new FitFilePeak(shape.Id, peak.KeepHeight, parameters, peak.Background);
         }).ToList();
 
         // Each shape's formula once, in order of first use; shapes not used are left out.
@@ -54,7 +54,8 @@ public static class FitFileConversion
             : data;
 
     /// <summary>
-    /// The peaks stored in <paramref name="file"/>, with values, errors, limits, fixed parameters and height keeping.
+    /// The peaks stored in <paramref name="file"/>, with values, errors, limits, fixed parameters, height keeping and
+    /// background marks.
     /// Widths and width ranges below <see cref="PeakLimits.MinWidth"/> are raised to it. Throws <see cref="FormatException"/> for an unknown shape, parameters that don't match the shape, or a
     /// minimum above its maximum.
     /// </summary>
@@ -80,7 +81,8 @@ public static class FitFileConversion
                 ? new ParameterRange(p.Min, p.Max)
                 : throw new FormatException($"Peak {i + 1}, {p.Name}: minimum {p.Min} is above maximum {p.Max}.")).ToArray();
             var isFixed = stored.Parameters.Any(p => p.Fixed) ? stored.Parameters.Select(p => p.Fixed).ToArray() : null;
-            peaks.Add(new Peak(shape, parameters, errors, limits, isFixed, stored.KeepHeight).WithMinimumWidths());
+            peaks.Add(new Peak(shape, parameters, errors, limits, isFixed, stored.KeepHeight, stored.Background)
+                .WithMinimumWidths());
         }
         return peaks;
     }

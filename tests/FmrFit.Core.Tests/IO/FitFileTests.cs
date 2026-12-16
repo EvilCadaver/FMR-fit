@@ -39,7 +39,7 @@ public sealed class FitFileTests : IDisposable
                 new FitFileParameter("A", 0.02, null, "mV", -0.2, 0.2, false),
                 new FitFileParameter("σL", 100, null, "Oe", 0, 3000, false),
                 new FitFileParameter("σR", 300, null, "Oe", 0, 3000, false),
-            ]),
+            ], Background: true),
         ]);
 
     private static string WriteToString(FitFile file)
@@ -60,6 +60,7 @@ public sealed class FitFileTests : IDisposable
         {
             Assert.Equal(expected.Peaks[i].Shape, actual.Peaks[i].Shape);
             Assert.Equal(expected.Peaks[i].KeepHeight, actual.Peaks[i].KeepHeight);
+            Assert.Equal(expected.Peaks[i].Background, actual.Peaks[i].Background);
             Assert.Equal(expected.Peaks[i].Parameters, actual.Peaks[i].Parameters);
         }
     }
@@ -99,12 +100,23 @@ public sealed class FitFileTests : IDisposable
     {
         var text = WriteToString(Sample());
 
-        Assert.Contains("# peak 1 = LorentzianDerivative; keep_height = yes\n", text);
-        Assert.Contains("# peak 2 = AsymmetricGaussianDerivative; keep_height = no\n", text);
+        Assert.Contains("# peak 1 = LorentzianDerivative; keep_height = yes; background = no\n", text);
+        Assert.Contains("# peak 2 = AsymmetricGaussianDerivative; keep_height = no; background = yes\n", text);
         Assert.Contains("\npeak,parameter,value,error,unit,min,max,fixed\n", text);
         Assert.Contains("\n1,xc,781.8812345678901,1.1439,Oe,120,12270,no\n", text);
         Assert.Contains("\n1,A2,-3597.3,,mV*Oe^2,-Infinity,0,yes\n", text); // empty error, unbounded minimum
         Assert.Contains("\n2,σL,100,,Oe,0,3000,no\n", text);
+    }
+
+    [Fact]
+    public void Peaks_without_a_background_option_are_not_background()
+    {
+        var old = WriteToString(Sample()).Replace("; background = no", "").Replace("; background = yes", "");
+
+        var back = ReadFromString(old);
+
+        Assert.All(back.Peaks, p => Assert.False(p.Background));
+        Assert.True(back.Peaks[0].KeepHeight);
     }
 
     [Fact]
@@ -200,6 +212,7 @@ public sealed class FitFileTests : IDisposable
     [InlineData("# FMR-fit peak fit, format 1\n# [peak options]\n# peak 1 = LorentzianDerivative; keep_height = yes\npeak,parameter,value,error,unit,min,max,fixed\n1,xc,abc,,Oe,0,1,no\n")]
     [InlineData("# FMR-fit peak fit, format 1\n# [peak options]\npeak,parameter,value,error,unit,min,max,fixed\n1,xc,1,,Oe,0,1,no\n")]
     [InlineData("# FMR-fit peak fit, format 1\n# [peak options]\n# peak 1 = LorentzianDerivative; keep_height = yes\npeak,parameter,value,error,unit,min,max,fixed\n1,xc,1,,Oe,0,1,maybe\n")]
+    [InlineData("# FMR-fit peak fit, format 2\n# [peak options]\n# peak 1 = LorentzianDerivative; keep_height = yes; background = maybe\npeak,parameter,value,error,unit,min,max,fixed\n1,xc,1,,Oe,0,1,no\n")]
     public void Malformed_files_are_rejected(string text)
     {
         Assert.Throws<FormatException>(() => ReadFromString(text));

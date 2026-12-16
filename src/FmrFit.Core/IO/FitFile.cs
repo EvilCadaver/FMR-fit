@@ -16,7 +16,9 @@ public sealed record FitFileFormula(string Shape, string Formula);
 /// <summary>One peak as stored in a fit file.</summary>
 /// <param name="Shape">Shape identifier, e.g. "LorentzianDerivative".</param>
 /// <param name="KeepHeight">Whether manual width changes scale the amplitudes.</param>
-public sealed record FitFilePeak(string Shape, bool KeepHeight, IReadOnlyList<FitFileParameter> Parameters);
+/// <param name="Background">Whether the peak is marked as background; false in older files.</param>
+public sealed record FitFilePeak(string Shape, bool KeepHeight, IReadOnlyList<FitFileParameter> Parameters,
+    bool Background = false);
 
 /// <summary>
 /// A saved peak fit of one work file (plain data; see <see cref="FitFileWriter"/> for the format). The statistics use

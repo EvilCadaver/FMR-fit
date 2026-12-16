@@ -23,7 +23,7 @@ namespace FmrFit.Core.IO;
 /// # [functions]                             &lt;- only the shapes used
 /// # LorentzianDerivative = f(H) = -A1*4*w*u/(4*u^2 + w^2)^2 - A2*(w^2 - 4*u^2)/(4*u^2 + w^2)^2, with u = H - xc
 /// # [peak options]
-/// # peak 1 = LorentzianDerivative; keep_height = yes
+/// # peak 1 = LorentzianDerivative; keep_height = yes; background = no   &lt;- background: older files have none (= no)
 /// peak,parameter,value,error,unit,min,max,fixed
 /// 1,xc,781.88,1.1439,Oe,120,12270,no
 /// 1,A2,-3597.3,,mV*Oe^2,-97341,97341,yes    &lt;- empty error: fixed or not fitted
@@ -42,6 +42,7 @@ public static class FitFileWriter
     internal const string PeakOptionsSection = "peak options";
     internal const string PeakKeyPrefix = "peak ";
     internal const string KeepHeightKey = "keep_height";
+    internal const string BackgroundKey = "background";
     internal const string ListSeparator = "; ";
 
     /// <summary>Writes to a temporary file next to <paramref name="path"/>, then moves it over <paramref name="path"/>.</summary>
@@ -93,7 +94,8 @@ public static class FitFileWriter
         for (var i = 0; i < file.Peaks.Count; i++)
         {
             var peak = file.Peaks[i];
-            Entry($"{PeakKeyPrefix}{i + 1}", $"{peak.Shape}; {KeepHeightKey} = {YesNo(peak.KeepHeight)}");
+            Entry($"{PeakKeyPrefix}{i + 1}",
+                $"{peak.Shape}; {KeepHeightKey} = {YesNo(peak.KeepHeight)}; {BackgroundKey} = {YesNo(peak.Background)}");
         }
 
         writer.WriteLine(TableHeader);
