@@ -42,10 +42,11 @@
         <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
             <TextBlock Text="Format" FontWeight="SemiBold" />
             <RadioButton Name="CsvMapFormat" GroupName="Format" IsChecked="True"
-                         Content="CSV for 3D plots: columns f (GHz), H (Oe), displayed value" />
+                         Content="CSV for 3D plots: columns f (GHz), H (Oe), displayed value"
+                         IsCheckedChanged="Format_IsCheckedChanged" />
             <TextBlock Margin="28,-4,0,0" Opacity="0.7" TextWrapping="Wrap" FontSize="12"
                        Text="One row per point, spectra in order of frequency. The value is the column each work file displays (signal, integral or derivative). With what was recorded (dP/dH or ~P) it stands for a quantity, which must be the same for all selected files: e.g. integrated dP/dH and ~P as recorded are both P. Short header: sample, frequency range and most regular step, field interpolation step, quantity and where it comes from." />
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="28,0,0,0">
+            <StackPanel Name="DecimalsPanel" Orientation="Horizontal" Spacing="8" Margin="28,0,0,0">
                 <TextBlock Text="Round values to" VerticalAlignment="Center" />
                 <local:NumberBox Name="DecimalsInput" Minimum="0" Maximum="15" Step="1" Format="0" Width="64"
                                  Description="Decimal places of frequency, field and signal (0–15); trailing zeros are dropped."
@@ -61,11 +62,16 @@
             <CheckBox Name="NormaliseCheckBox" Margin="28,0,0,0"
                       Content="Normalise: divide each spectrum by its largest |value| (unit 1)"
                       ToolTip.Tip="Done after aligning or shifting. Every spectrum gets max |value| = 1, so relative intensities between frequencies are lost; the divisor of every spectrum is noted in the file. Work files are not changed." />
+            <RadioButton Name="PeaksFormat" GroupName="Format" Margin="0,4,0,0"
+                         Content="Fitted peaks: one row per peak of each selected file's saved fit"
+                         IsCheckedChanged="Format_IsCheckedChanged" />
+            <TextBlock Margin="28,-4,0,0" Opacity="0.7" TextWrapping="Wrap" FontSize="12"
+                       Text="Columns: sample, f (GHz), mean temperature and setpoint (°C), peak number, function, background (1/0), parameters p1…pN, their errors e1…eN, R² and σ of the fit. The header says what p1…pN are for each function; a parameter a function does not have, or an unknown value, is --. 8 significant digits. Files without a saved fit are skipped and named in the header." />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,8,0,0">
                 <TextBlock Name="StatusText" VerticalAlignment="Center" Opacity="0.7" TextWrapping="Wrap" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                     <Button Name="ExportButton" Content="Export…" Classes="accent"
-                            ToolTip.Tip="Choose a file and write the selected spectra"
+                            ToolTip.Tip="Choose a file and write the selected spectra in the chosen format"
                             Click="ExportButton_Click" />
                     <Button Content="Cancel" IsCancel="True" Click="CancelButton_Click" />
                 </StackPanel>

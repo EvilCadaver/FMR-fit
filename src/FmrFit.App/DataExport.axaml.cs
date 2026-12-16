@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using FmrFit.Core.Fitting;
 using FmrFit.Core.IO;
 using FmrFit.Core.Processing;
 
@@ -88,16 +89,39 @@ public partial class DataExport : Window
         Settings?.Update(s => s with { ExportDecimals = Decimals });
     }
 
+    /// <summary>True when the fitted peaks are exported instead of the spectra for 3D plots.</summary>
+    private bool ExportsPeaks => PeaksFormat.IsChecked == true;
+
+    /// <summary>Rounding, aligning, shifting and normalising apply to the 3D export only.</summary>
+    private void Format_IsCheckedChanged(object? sender, RoutedEventArgs e)
+    {
+        // Raised while the window is still being built, before the named controls are set.
+        if (DecimalsPanel is null || PeaksFormat is null || StatusText is null)
+            return;
+        var map = !ExportsPeaks;
+        DecimalsPanel.IsEnabled = AlignCheckBox.IsEnabled = ShiftCheckBox.IsEnabled = NormaliseCheckBox.IsEnabled = map;
+        UpdateStatus();
+    }
+
+    private static bool HasFit(ExportFileItem item) => File.Exists(ProjectFolder.FitFilePath(item.Path));
+
     private void UpdateStatus()
     {
         var selected = _items.Count(i => i.IsSelected);
         var skipped = WorkFiles.Count - _items.Count;
+        var notListed = skipped > 0 ? $"; {skipped} file(s) unreadable or without frequency not listed" : "";
+        SelectAllButton.IsEnabled = _items.Count > 0;
+        if (ExportsPeaks)
+        {
+            var fitted = _items.Count(i => i.IsSelected && HasFit(i));
+            StatusText.Text = $"{selected} of {_items.Count} selected, {fitted} with a saved fit" + notListed;
+            ExportButton.IsEnabled = fitted > 0;
+            return;
+        }
         // Each file is exported in the form it displays; one table holds one quantity (e.g. P or dP/dH).
         var mixed = MapExportBuilder.Mismatch(_items.Where(i => i.IsSelected).Select(i => i.File));
-        StatusText.Text = mixed ?? $"{selected} of {_items.Count} selected"
-            + (skipped > 0 ? $"; {skipped} file(s) unreadable or without frequency not listed" : "");
+        StatusText.Text = mixed ?? $"{selected} of {_items.Count} selected" + notListed;
         ExportButton.IsEnabled = selected > 0 && mixed is null;
-        SelectAllButton.IsEnabled = _items.Count > 0;
     }
 
     /// <summary>Like Num * in a file manager: deselects all if every file is selected, otherwise selects all.</summary>
@@ -176,38 +200,99 @@ public partial class DataExport : Window
 
     private async void ExportButton_Click(object? sender, RoutedEventArgs e)
     {
-        var files = _items.Where(i => i.IsSelected).Select(i => i.File).ToList();
-        if (files.Count == 0)
+        var selected = _items.Where(i => i.IsSelected).ToList();
+        if (selected.Count == 0)
             return;
+        var files = selected.Select(i => i.File).ToList();
 
-        // Built before asking for a file name, so a spectrum that can't be aligned or normalised stops it early.
-        MapExport map;
+        // Built before asking for a file name, so a table that can't be made stops it early.
+        string title, suggestedName;
+        Action<string> write;
+        int count;
+        if (ExportsPeaks)
+        {
+            var peaks = PeakExportBuilder.Build(selected.Select(i => (i.Name, i.File, ReadFit(i.Path))).ToList());
+            if (peaks.Spectra == 0)
+            {
+                StatusText.Text = "Not exported: none of the selected files has a readable fit with peaks.";
+                return;
+            }
+            (title, suggestedName, count) = ("Export fitted peaks", PeakExportWriter.SuggestName(files), peaks.Spectra);
+            write = path => PeakExportWriter.Write(path, peaks);
+        }
+        else
+        {
+            MapExport map;
+            try
+            {
+                map = MapExportBuilder.Build(files, Operations);
+            }
+            catch (ArgumentException ex)
+            {
+                StatusText.Text = $"Not exported: {ex.Message}";
+                return;
+            }
+            (title, suggestedName, count) = ("Export for 3D plots", MapExportWriter.SuggestName(files), files.Count);
+            var decimals = Decimals;
+            write = path => MapExportWriter.Write(path, map, decimals);
+        }
+
+        if (await AskExportPathAsync(title, suggestedName) is not { } target)
+            return;
         try
         {
-            map = MapExportBuilder.Build(files, Operations);
+            write(target);
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            StatusText.Text = $"Not exported: {ex.Message}";
+            StatusText.Text = $"Could not export: {ex.Message}";
             return;
         }
 
+        if (Path.GetDirectoryName(target) is { Length: > 0 } folder)
+            Settings?.Update(s => s with { ExportFolder = folder });
+        ExportedCount = count;
+        Close(target);
+    }
+
+    /// <summary>The saved fit of the work file at <paramref name="workFilePath"/>; null if there is none or it can't be read.</summary>
+    private static FitFile? ReadFit(string workFilePath)
+    {
+        var path = ProjectFolder.FitFilePath(workFilePath);
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            return FitFileReader.Read(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Asks where to write a CSV, starting in the remembered export folder; adds the extension if missing. Null (with
+    /// a message for a refused location) if cancelled, not on this computer, or in Projects/Current.
+    /// </summary>
+    private async Task<string?> AskExportPathAsync(string title, string suggestedName)
+    {
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Export for 3D plots",
-            SuggestedFileName = MapExportWriter.SuggestName(files),
+            Title = title,
+            SuggestedFileName = suggestedName,
             DefaultExtension = "csv",
             FileTypeChoices = [CsvFiles],
             SuggestedStartLocation = await StartFolderAsync(),
             ShowOverwritePrompt = true,
         });
         if (file is null)
-            return;
+            return null;
 
         if (file.TryGetLocalPath() is not { } path)
         {
             StatusText.Text = "Please choose a location on this computer.";
-            return;
+            return null;
         }
         if (!path.EndsWith(MapExportWriter.Extension, StringComparison.OrdinalIgnoreCase))
             path += MapExportWriter.Extension;
@@ -218,23 +303,9 @@ public partial class DataExport : Window
                 Path.GetFullPath(WorkFolder).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
         {
             StatusText.Text = "Choose another folder: files in Projects/Current are listed as work files.";
-            return;
+            return null;
         }
-
-        try
-        {
-            MapExportWriter.Write(path, map, Decimals);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            StatusText.Text = $"Could not export: {ex.Message}";
-            return;
-        }
-
-        if (folder is { Length: > 0 })
-            Settings?.Update(s => s with { ExportFolder = folder });
-        ExportedCount = files.Count;
-        Close(path);
+        return path;
     }
 
     private void CancelButton_Click(object? sender, RoutedEventArgs e) => Close(null);

@@ -183,7 +183,7 @@ single `.zip` (by default `Projects/[sample name].zip`). Keep that archive with 
 Opening a saved project from the program is not implemented yet: to continue with an archived project, unpack its
 files into `Projects/Current` and press **Refresh**.
 
-### 5. Export for 3D plots
+### 5. Export for 3D plots and of fitted peaks
 
 **Export…** (top right of the main window) opens the *Export settings* window with the readable work files of the
 list, all selected:
@@ -233,6 +233,34 @@ of the odd files with **Modify…**. The value column is named after the quantit
 f_GHz,H_Oe,dPdH_mV
 30,230,-5.0123
 ```
+
+Format *Fitted peaks* collects the saved fits of the selected files into one table (by default
+`[sample name]_peaks.csv`), one row per peak: sample, frequency, mean temperature and setpoint of the measurement,
+peak number in its fit, function, background (1 if marked as background in the fitting window, 0 otherwise), the
+parameters p1…pN, their standard errors e1…eN, and R² and σ of the whole fit. The functions have different
+parameters, so the header says what p1…pN are for each function (with units); a parameter a function doesn't have,
+or an unknown value (e.g. no temperature column), is `--`, Origin's missing value. Numbers have 8 significant digits.
+Selected files without a saved fit are skipped and named in the header; the window shows how many of the selected
+files have one. Rounding, Align, Shift and Normalise apply to the 3D export only.
+
+```
+# FMR-fit peak export, format 1
+# sample = MM100610_cprllH_20C
+# spectra = 10
+# missing = -- (value unknown, or a parameter the function does not have)
+# columns = sample; f_GHz (frequency); T_avg_C, T_set_C (...); ...
+# [functions]
+# LorentzianDerivative = f(H) = -A1*4*w*u/(4*u^2 + w^2)^2 - A2*(w^2 - 4*u^2)/(4*u^2 + w^2)^2, with u = H - xc
+# LinearBackground = f(H) = c + s*H
+# LorentzianDerivative: p1 = xc (Oe); p2 = w (Oe); p3 = A1 (mV*Oe^2); p4 = A2 (mV*Oe^2)
+# LinearBackground: p1 = c (mV); p2 = s (mV/Oe); p3 = --; p4 = --
+sample,f_GHz,T_avg_C,T_set_C,peak,function,background,p1,p2,p3,p4,e1,e2,e3,e4,r_squared,sigma
+MM100610_cprllH_20C,46,19.603693,19,1,LorentzianDerivative,0,9938.2001,412.55,20563.762,-12603.814,4.0100927,8.0694035,438.9073,405.90386,0.9236429,0.0017135796
+MM100610_cprllH_20C,46,19.603693,19,2,LinearBackground,1,0.0012,-3.1E-08,--,--,0.0001,1.2E-09,--,--,0.9236429,0.0017135796
+```
+
+If one function was fitted on different columns (e.g. the signal of one file and the integral of another), its
+amplitudes have different units; it then gets one description per column, e.g. `# LorentzianAbsorption (integral): …`.
 
 ## Settings (`fmr-fit.ini`)
 
