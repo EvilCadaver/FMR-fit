@@ -129,6 +129,9 @@ public class FmrFmarDerivativeTests
         // The FMR guessed from the derivative's extrema, so within a fraction of the line width.
         Assert.InRange(peak.Parameters[0], 7400, 7800);
         Assert.All(Enumerable.Range(0, 8), k => Assert.True(peak.Range(k).Contains(peak.Parameters[k])));
+        // HK and 4πMs may go down to 0.
+        Assert.Equal(new ParameterRange(0, 12000), peak.Range(0));
+        Assert.Equal(new ParameterRange(0, 9000), peak.Range(1));
     }
 
     [Fact]

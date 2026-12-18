@@ -138,13 +138,13 @@ public sealed class FmrFmarDerivative : IPeakShape
     }
 
     /// <summary>
-    /// HK 3–12 kOe, 4πMs 3–9 kG, g 1.9–2.3, α 10⁻⁴–0.3, φ ±90°, A ±10 |A|, N 0–1, f 0–2f (at least 100 GHz), each
+    /// HK 0–12 kOe, 4πMs 0–9 kG, g 1.9–2.3, α 10⁻⁴–0.3, φ ±90°, A ±10 |A|, N 0–1, f 0–2f (at least 100 GHz), each
     /// κ 0–1, cA 0–10, cα 0.1–30, each widened to include the guess.
     /// </summary>
     public ParameterRange[]? GuessLimits(double[] field, double[] residual, double[] p) =>
     [
-        Including(3000, 12000, p[Hk]),
-        Including(3000, 9000, p[J]),
+        Including(0, 12000, p[Hk]),
+        Including(0, 9000, p[J]),
         Including(1.9, 2.3, p[G]),
         Including(1e-4, 0.3, p[Alpha]),
         Including(-90, 90, p[Phi]),
