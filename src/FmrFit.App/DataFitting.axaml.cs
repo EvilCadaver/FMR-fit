@@ -191,7 +191,8 @@ public partial class DataFitting : Window
         if (field.Length == 0)
             return;
         var shape = PeakShapes.All[Math.Max(ShapeSelector.SelectedIndex, 0)];
-        _peaks.Add(PeakFitter.GuessPeak(shape, field, signal, _peaks, CurrentSettings.DefaultLimitFactor));
+        _peaks.Add(PeakFitter.GuessPeak(shape, field, signal, _peaks, CurrentSettings.DefaultLimitFactor,
+            WorkFile.Metadata.FrequencyGHz));
         MarkDirty();
         Update(Statistics(), select: _peaks.Count - 1);
     }
@@ -322,11 +323,13 @@ public partial class DataFitting : Window
             }
         }
 
-        // The previous file's peaks carry over to a file without fitted peaks; their errors belonged to the old data.
+        // The previous file's peaks carry over to a file without fitted peaks; their errors belonged to the old data,
+        // and models with a frequency parameter take this file's frequency.
         var carried = !readFailed && peaks.Count == 0 && carry is { Count: > 0 };
         if (carried)
         {
-            peaks = carry!.Select(p => p with { Errors = null }).ToList();
+            var frequency = WorkFile?.Metadata.FrequencyGHz;
+            peaks = carry!.Select(p => (frequency is { } f ? p.WithFrequency(f) : p) with { Errors = null }).ToList();
             fitted = null;
             _status = $"Peaks carried over from {carriedFrom}, not saved yet.";
         }

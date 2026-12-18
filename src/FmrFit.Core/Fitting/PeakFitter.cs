@@ -37,8 +37,30 @@ public sealed record Peak(
         return -1;
     }
 
-    /// <summary>The peak's position (e.g. xc), or null if its shape has none.</summary>
-    public double? Position => PositionIndex(Shape) is var k and >= 0 ? Parameters[k] : null;
+    /// <summary>
+    /// The peak's position: its position parameter (e.g. xc), else the centre of its markers (e.g. the FMR field of a
+    /// model without a position parameter); null for a shape with neither (a line).
+    /// </summary>
+    public double? Position => PositionIndex(Shape) is var k and >= 0 ? Parameters[k] : Shape.Markers(Parameters)?.Center;
+
+    /// <summary>
+    /// The peak with every <see cref="ParameterKind.Frequency"/> parameter set to <paramref name="frequencyGHz"/>, its
+    /// range widened to include it if needed; errors are dropped if a value changed. Unchanged if it has none.
+    /// </summary>
+    public Peak WithFrequency(double frequencyGHz)
+    {
+        var result = this;
+        for (var k = 0; k < Parameters.Length; k++)
+        {
+            if (Shape.ParameterKinds[k] != ParameterKind.Frequency || Parameters[k] == frequencyGHz)
+                continue;
+            var range = result.Range(k);
+            if (!range.Contains(frequencyGHz))
+                result = frequencyGHz < range.Min ? result.WithMinimum(k, frequencyGHz) : result.WithMaximum(k, frequencyGHz);
+            result = result.WithParameter(k, frequencyGHz);
+        }
+        return result;
+    }
 
     public double[] Evaluate(double[] field) => field.Select(Evaluate).ToArray();
 
@@ -126,21 +148,23 @@ public static class PeakFitter
     /// <summary>
     /// A new peak of <paramref name="shape"/> placed on what <paramref name="existing"/> peaks leave unexplained, with
     /// default limits; its position is limited to the measured field range and its widths are at least
-    /// <see cref="PeakLimits.MinWidth"/>. Height keeping is on; a shape without a position (a line) starts marked as
-    /// <see cref="Peak.Background"/>. <paramref name="limitFactor"/> sets the default width and
-    /// amplitude limits (see <see cref="PeakLimits.Default"/>); shapes with their own limits ignore it.
+    /// <see cref="PeakLimits.MinWidth"/>. Height keeping is on; a shape without markers (a line) starts marked as
+    /// <see cref="Peak.Background"/>; the shape's <see cref="IPeakShape.DefaultFixed"/> parameters start fixed.
+    /// <paramref name="limitFactor"/> sets the default width and amplitude limits (see <see cref="PeakLimits.Default"/>);
+    /// shapes with their own limits ignore it. <paramref name="frequencyGHz"/> is the measurement's frequency, if
+    /// known, for shapes that use it.
     /// </summary>
     public static Peak GuessPeak(IPeakShape shape, double[] field, double[] signal, IReadOnlyList<Peak> existing,
-        double limitFactor = PeakLimits.DefaultFactor)
+        double limitFactor = PeakLimits.DefaultFactor, double? frequencyGHz = null)
     {
         var residual = Evaluate(field, signal, existing).Residual;
-        var parameters = shape.Guess(field, residual);
+        var parameters = shape.Guess(field, residual, frequencyGHz);
         var limits = shape.GuessLimits(field, residual, parameters)
             ?? (field.Length > 0
                 ? PeakLimits.Default(shape, parameters, field.Min(), field.Max(), limitFactor)
                 : PeakLimits.Default(shape, parameters, factor: limitFactor));
-        return new Peak(shape, parameters, Limits: limits, KeepHeight: true, Background: Peak.PositionIndex(shape) < 0)
-            .WithMinimumWidths();
+        return new Peak(shape, parameters, Limits: limits, Fixed: shape.DefaultFixed?.ToArray(), KeepHeight: true,
+            Background: shape.Markers(parameters) is null).WithMinimumWidths();
     }
 
     /// <summary>
@@ -168,7 +192,10 @@ public static class PeakFitter
             ParameterKind.AmplitudeField => signalScale * fieldScale,
             ParameterKind.AmplitudeFieldSquared => signalScale * fieldScale * fieldScale,
             ParameterKind.Slope => signalScale / fieldScale,
-            _ => fieldScale,
+            ParameterKind.Dimensionless => 1,
+            ParameterKind.Angle => 90,
+            ParameterKind.Frequency => 10,
+            _ => fieldScale, // Position, Width, Field, Magnetization
         };
         var scales = peaks.SelectMany(p => p.Shape.ParameterKinds.Select(Scale)).ToArray();
 

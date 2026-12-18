@@ -104,6 +104,17 @@ The range is saved with the fit.
    and dispersion (A2) parts, and the Lorentzian is the integral of the Lorentzian derivative with the same xc, w, A1,
    A2: fitting dP/dH or its integral gives the same parameters. The units of the amplitudes follow the data shown
    (e.g. A1 in mV·Oe² for the Lorentzian derivative of a dP/dH signal, mV·Oe for the Lorentzian of a ~P signal).
+
+   For a bulk metallic crystal lying on the coplanar waveguide (easy axis c along its long edge), **FMR + FMAR
+   derivative, H ⊥ c (config A)** and **H ∥ c (config B)** fit the FMR and the antiresonance (FMAR) of dP/dH as one
+   curve, `A·dR/dH`, from the material's effective permeability (model and reference values:
+   `FMR_FMAR_lineshape_spec.md`). Parameters: anisotropy field HK (Oe), 4πMs (G), g, Gilbert damping α, mixing angle
+   φ (°, 0 = pure absorption), amplitude A, the local demagnetising factor N (0.282 for config A, 0.101 for config B)
+   and the frequency f, taken from the work file. A new peak starts with 4πMs, g, N and f fixed: one spectrum alone
+   cannot tell HK, 4πMs and g apart. The guess puts the FMR on the largest feature; add a linear background separately.
+   The model holds only in the saturated state, so set the fit range above it: config A from HK + N·4πMs + 0.3 kOe,
+   config B from N·4πMs + 0.2 kOe. The marks show the FMR (centre) and the FMAR (left), without damping. Carried over
+   to the next spectrum, f takes that spectrum's frequency.
 2. Adjust the selected peak by hand if needed: entries and sliders for every parameter, the slim slider between the
    plots for the resonance field, limits (min/max; blue and red shading show the forbidden range; widths never go
    below 0.1 Oe, whatever their limit), a checkbox per

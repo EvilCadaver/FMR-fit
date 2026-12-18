@@ -19,8 +19,9 @@ public static class PeakScaling
         _ => 0,
     };
 
-    /// <summary>True if changing a width of <paramref name="shape"/> changes its height, so scaling has an effect.</summary>
-    public static bool Applies(IPeakShape shape) => shape.ParameterKinds.Any(k => WidthPower(k) > 0);
+    /// <summary>True if <paramref name="shape"/> has a width whose change changes its height, so scaling has an effect.</summary>
+    public static bool Applies(IPeakShape shape) =>
+        shape.ParameterKinds.Contains(ParameterKind.Width) && shape.ParameterKinds.Any(k => WidthPower(k) > 0);
 
     /// <summary>
     /// The peak with width <paramref name="index"/> set to <paramref name="width"/> (clamped to its range) and every

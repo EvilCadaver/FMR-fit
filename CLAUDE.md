@@ -39,6 +39,8 @@ Always try to minimize repeated writes to the drive: keep changing state in memo
 - `ParameterKind` decides units and the fitter's scaling; a new kind of quantity needs a new kind.
 - Lorentzian derivative sign convention: A1, A2 > 0 for FMR, < 0 for FMAR. Keep it. `LorentzianAbsorption` is its field integral with the same parameters (same signs); keep the two consistent.
 - An amplitude that carries a field unit needs `PeakScaling.WidthPower` and the fitter's scale for its kind.
+- `BulkCpwModel` (FMR + FMAR of a bulk crystal on the CPW) works in the spec's units (kOe, kG, GHz, rad); its shape `FmrFmarDerivative` stores Oe, G, degrees and converts. Its tests reproduce the table in `FMR_FMAR_lineshape_spec.md`: keep them passing.
+- A `ParameterKind.Frequency` parameter is the measurement's frequency: `GuessPeak` gets it from the work file, carried-over peaks take the new file's (`Peak.WithFrequency`).
 - Fit statistics weight every point 1 (the data have no per-point errors) and count only free parameters in N − p. Keep that unless asked otherwise.
 
 ## Testing

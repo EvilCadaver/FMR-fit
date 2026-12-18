@@ -20,6 +20,21 @@ public enum ParameterKind
 
     /// <summary>A signal amplitude times a field (data units · Oe), e.g. the Lorentzian's A1, A2.</summary>
     AmplitudeField,
+
+    /// <summary>A field that is not a line position (Oe), e.g. an anisotropy field.</summary>
+    Field,
+
+    /// <summary>A magnetic polarisation 4πM (G), e.g. 4πMs.</summary>
+    Magnetization,
+
+    /// <summary>A pure number, e.g. a g factor, a damping or a demagnetising factor.</summary>
+    Dimensionless,
+
+    /// <summary>An angle (degrees).</summary>
+    Angle,
+
+    /// <summary>A microwave frequency (GHz). Taken from the measurement for a new peak (see <see cref="Peak.WithFrequency"/>).</summary>
+    Frequency,
 }
 
 /// <summary>
@@ -38,11 +53,11 @@ public static class ParameterUnits
 
     /// <summary>Unit for display when the data are in mV·Oe^<paramref name="dataFieldPower"/>.</summary>
     public static string OfData(ParameterKind kind, int dataFieldPower) =>
-        FieldPower(kind) is { } power ? Format(dataFieldPower + power, ascii: false) : "Oe";
+        FieldPower(kind) is { } power ? Format(dataFieldPower + power, ascii: false) : Fixed(kind, ascii: false);
 
     /// <summary>Plain-ASCII unit when the data are in mV·Oe^<paramref name="dataFieldPower"/>.</summary>
     public static string AsciiOfData(ParameterKind kind, int dataFieldPower) =>
-        FieldPower(kind) is { } power ? Format(dataFieldPower + power, ascii: true) : "Oe";
+        FieldPower(kind) is { } power ? Format(dataFieldPower + power, ascii: true) : Fixed(kind, ascii: true);
 
     /// <summary>Unit of the data themselves, e.g. "mV" or "mV·Oe".</summary>
     public static string Data(int dataFieldPower, bool ascii = false) => Format(dataFieldPower, ascii);
@@ -51,7 +66,17 @@ public static class ParameterUnits
     public static string DataSquared(int dataFieldPower) =>
         dataFieldPower == 0 ? "mV²" : $"({Format(dataFieldPower, ascii: false)})²";
 
-    /// <summary>Power of Oe the kind adds to the data unit; null for field quantities (always Oe).</summary>
+    /// <summary>Unit of a kind that does not depend on the data: Oe, G, 1, ° (ASCII deg), GHz.</summary>
+    private static string Fixed(ParameterKind kind, bool ascii) => kind switch
+    {
+        ParameterKind.Magnetization => "G",
+        ParameterKind.Dimensionless => "1",
+        ParameterKind.Angle => ascii ? "deg" : "°",
+        ParameterKind.Frequency => "GHz",
+        _ => "Oe",
+    };
+
+    /// <summary>Power of Oe the kind adds to the data unit; null for kinds with a fixed unit (see <see cref="Fixed"/>).</summary>
     private static int? FieldPower(ParameterKind kind) => kind switch
     {
         ParameterKind.Amplitude => 0,
@@ -102,6 +127,15 @@ public interface IPeakShape
     double[] Guess(double[] field, double[] residual);
 
     /// <summary>
+    /// As <see cref="Guess(double[], double[])"/> for a measurement at <paramref name="frequencyGHz"/> (null if
+    /// unknown); shapes that use the frequency override it.
+    /// </summary>
+    double[] Guess(double[] field, double[] residual, double? frequencyGHz) => Guess(field, residual);
+
+    /// <summary>Which parameters a new peak starts with fixed (indexed like the parameters); null for none.</summary>
+    IReadOnlyList<bool>? DefaultFixed => null;
+
+    /// <summary>
     /// Limits for a new peak with the guessed <paramref name="parameters"/>, if the shape knows better than
     /// <see cref="PeakLimits.Default"/> (which scales the guess); null to use the default.
     /// </summary>
@@ -119,6 +153,7 @@ public static class PeakShapes
         new LorentzianDerivative(), new LorentzianAbsorption(),
         new AsymmetricGaussianDerivative(), new AsymmetricGaussian(),
         new LinearBackground(),
+        new FmrFmarDerivative(CpwConfiguration.A), new FmrFmarDerivative(CpwConfiguration.B),
     ];
 
     /// <summary>The shape with <see cref="IPeakShape.Id"/> <paramref name="id"/>, or null if there is none.</summary>
