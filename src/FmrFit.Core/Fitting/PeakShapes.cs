@@ -153,7 +153,8 @@ public static class PeakShapes
         new LorentzianDerivative(), new LorentzianAbsorption(),
         new AsymmetricGaussianDerivative(), new AsymmetricGaussian(),
         new LinearBackground(),
-        new FmrFmarDerivative(CpwConfiguration.A), new FmrFmarDerivative(CpwConfiguration.B),
+        new FmrFmarDerivative(CpwConfiguration.A), new FmrFmarDerivative(CpwConfiguration.A, domainState: true),
+        new FmrFmarDerivative(CpwConfiguration.B),
     ];
 
     /// <summary>The shape with <see cref="IPeakShape.Id"/> <paramref name="id"/>, or null if there is none.</summary>

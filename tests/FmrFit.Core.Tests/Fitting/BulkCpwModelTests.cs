@@ -137,4 +137,132 @@ public class BulkCpwModelTests
         // 7.2 kOe × 6 kG: K_u = 1e5 · 43.2 / (8π) ≈ 1.719e5 J/m³.
         Assert.Equal(1.71887e5, BulkCpwModel.AnisotropyConstant(7.2, 6.0), 1.0);
     }
+
+    // ---- Config A domain state (spec section 4.6), added to the saturated absorption ----
+
+    private static BulkCpwParameters Domains(double kappa) => A with { WallCoupling = kappa };
+
+    /// <summary>μ of the domain state written out as in the spec (H &lt; H_s).</summary>
+    private static System.Numerics.Complex SpecDomainMu(double h, double kappa, double dampingFactor = 1)
+    {
+        var p = A;
+        var hs = p.AnisotropyFieldKOe + p.DemagFactor * p.PolarizationKG;
+        var psi = Math.Asin(h / hs);
+        var ha = (p.AnisotropyFieldKOe + kappa * p.PolarizationKG) * Math.Cos(psi) * Math.Cos(psi);
+        var hb = p.AnisotropyFieldKOe;
+        var driven = Math.Sin(psi) * Math.Sin(psi);
+        var om = p.OmegaKOe;
+        var a = new System.Numerics.Complex(ha, dampingFactor * p.Damping * om);
+        var b = new System.Numerics.Complex(hb + p.PolarizationKG, dampingFactor * p.Damping * om);
+        return ((a + driven * p.PolarizationKG) * b - om * om) / (a * b - om * om);
+    }
+
+    /// <summary>Re[e^(−iφ)·√(iμ)] on the branch with non-negative real part.</summary>
+    private static double R(System.Numerics.Complex mu, double phi)
+    {
+        var z = System.Numerics.Complex.Sqrt(System.Numerics.Complex.ImaginaryOne * mu);
+        if (z.Real < 0) z = -z;
+        return (System.Numerics.Complex.FromPolarCoordinates(1, -phi) * z).Real;
+    }
+
+    [Theory]
+    [InlineData(0.0, 1.0)]
+    [InlineData(0.3, 4.5)]
+    [InlineData(1.0, 8.0)]
+    public void Domain_state_below_saturation_follows_the_spec(double kappa, double h)
+    {
+        var expected = SpecDomainMu(h, kappa);
+        var mu = BulkCpwModel.DomainStatePermeability(h, Domains(kappa));
+
+        Assert.Equal(expected.Real, mu.Real, 1e-12);
+        Assert.Equal(expected.Imaginary, mu.Imaginary, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(0.3, 4.5, 0.0)]
+    [InlineData(0.3, 4.5, 0.5)]
+    [InlineData(0.7, 12.0, -0.2)]
+    public void Absorption_is_the_sum_of_saturated_and_domain_state(double kappa, double h, double phi)
+    {
+        var p = Domains(kappa);
+        var sum = R(BulkCpwModel.EffectivePermeability(h, p), phi) + R(BulkCpwModel.DomainStatePermeability(h, p), phi);
+
+        Assert.Equal(sum, BulkCpwModel.Absorption(h, p, phi), 1e-12);
+        // The saturated part ignores the wall coupling.
+        Assert.Equal(BulkCpwModel.EffectivePermeability(h, A), BulkCpwModel.EffectivePermeability(h, p));
+    }
+
+    [Theory]
+    [InlineData(0.3, 4.5, 2.5, 3.0, 0.0)]
+    [InlineData(0.3, 6.0, 0.5, 7.0, 0.4)]
+    public void Domain_weight_and_damping_factor_act_on_the_domain_state_only(double kappa, double h, double weight,
+        double dampingFactor, double phi)
+    {
+        var p = Domains(kappa) with { DomainWeight = weight, DomainDampingFactor = dampingFactor };
+        var expected = R(BulkCpwModel.EffectivePermeability(h, A), phi) + weight * R(SpecDomainMu(h, kappa, dampingFactor), phi);
+
+        Assert.Equal(expected, BulkCpwModel.Absorption(h, p, phi), 1e-12);
+        var dom = BulkCpwModel.DomainStatePermeability(h, p);
+        Assert.Equal(SpecDomainMu(h, kappa, dampingFactor).Real, dom.Real, 1e-12);
+        Assert.Equal(SpecDomainMu(h, kappa, dampingFactor).Imaginary, dom.Imaginary, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.5)]
+    [InlineData(1.0)]
+    public void Domain_state_is_continuous_at_saturation_and_constant_above(double kappa)
+    {
+        var p = Domains(kappa);
+        var hs = BulkCpwModel.SaturationField(p);
+
+        var below = BulkCpwModel.DomainStatePermeability(hs - 1e-9, p);
+        var above = BulkCpwModel.DomainStatePermeability(hs + 1e-9, p);
+
+        Assert.True((below - above).Magnitude < 1e-6, $"{below} vs {above}");
+        Assert.Equal(above, BulkCpwModel.DomainStatePermeability(hs + 5, p));
+        // So above H_s the domain state adds nothing to the derivative.
+        Assert.Equal(BulkCpwModel.AbsorptionDerivative(hs + 0.5, A, 0.3), BulkCpwModel.AbsorptionDerivative(hs + 0.5, p, 0.3), 1e-15);
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.0)]
+    [InlineData(0.4, 0.0)]
+    [InlineData(0.4, 0.6)]
+    [InlineData(1.0, -0.3)]
+    public void Domain_state_derivative_matches_a_central_difference(double kappa, double phi)
+    {
+        foreach (var p in new[] { Domains(kappa), Domains(kappa) with { DomainWeight = 3.5, DomainDampingFactor = 6 } })
+            CheckDerivative(p, phi);
+    }
+
+    private static void CheckDerivative(BulkCpwParameters p, double phi)
+    {
+        const double step = 1e-5;
+        foreach (var h in new[] { 0.5, 2.0, 4.0, 6.0, 7.5, 8.5, 12.0 })
+        {
+            var numeric = (BulkCpwModel.Absorption(h + step, p, phi) - BulkCpwModel.Absorption(h - step, p, phi)) / (2 * step);
+            Assert.Equal(numeric, BulkCpwModel.AbsorptionDerivative(h, p, phi), 1e-8 * Math.Max(1, Math.Abs(numeric)));
+        }
+    }
+
+    [Fact]
+    public void Domain_state_at_zero_field_does_not_drive_the_mode()
+    {
+        Assert.Equal(1, BulkCpwModel.DomainStatePermeability(0, Domains(0.5)).Real, 1e-12);
+        Assert.Equal(0, BulkCpwModel.DomainStatePermeability(0, Domains(0.5)).Imaginary, 1e-12);
+    }
+
+    [Fact]
+    public void Domain_state_is_config_A_only_and_fits_from_zero_field()
+    {
+        var b = B with { WallCoupling = 0.5 };
+
+        Assert.True(Domains(0.5).DomainState);
+        Assert.False(A.DomainState);
+        Assert.False(b.DomainState);
+        Assert.Equal(BulkCpwModel.Absorption(0.3, B), BulkCpwModel.Absorption(0.3, b));
+        Assert.Throws<ArgumentException>(() => BulkCpwModel.DomainStatePermeability(0.3, b));
+        Assert.Equal(0, BulkCpwModel.FitRangeStart(Domains(0.5)));
+    }
 }

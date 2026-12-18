@@ -24,6 +24,15 @@ public enum CpwConfiguration
 /// <param name="Damping">Gilbert damping α.</param>
 /// <param name="DemagFactor">Local static demagnetising factor N along H under the CPW trace (an input, not fitted).</param>
 /// <param name="FrequencyGHz">Microwave frequency f (GHz).</param>
+/// <param name="WallCoupling">
+/// Config A only: the wall-coupling factor κ (0…1; 0 = no mode splitting) of the domain state, whose absorption is
+/// then added to the saturated one (see <see cref="BulkCpwModel"/>); null for the saturated absorption alone. Ignored
+/// for B.
+/// </param>
+/// <param name="DomainWeight">Factor on the domain-state absorption (1 = as the saturated one); used with a wall coupling.</param>
+/// <param name="DomainDampingFactor">
+/// The domain state's damping is this times <paramref name="Damping"/> (1 = the same); used with a wall coupling.
+/// </param>
 public readonly record struct BulkCpwParameters(
     CpwConfiguration Configuration,
     double AnisotropyFieldKOe,
@@ -31,8 +40,14 @@ public readonly record struct BulkCpwParameters(
     double GFactor,
     double Damping,
     double DemagFactor,
-    double FrequencyGHz)
+    double FrequencyGHz,
+    double? WallCoupling = null,
+    double DomainWeight = 1,
+    double DomainDampingFactor = 1)
 {
+    /// <summary>True if the domain-state absorption is added (config A with a <see cref="WallCoupling"/>).</summary>
+    public bool DomainState => Configuration == CpwConfiguration.A && WallCoupling is not null;
+
     /// <summary>Ω = f / (γ/2π) in kOe.</summary>
     public double OmegaKOe => FrequencyGHz / (BulkCpwModel.GammaPerG * GFactor);
 }
@@ -40,8 +55,8 @@ public readonly record struct BulkCpwParameters(
 /// <summary>
 /// Field-swept microwave absorption of a bulk metallic ferromagnet on a CPW (skin-depth surface layer, normal skin
 /// effect), with the ferromagnetic resonance (FMR, absorption maximum) and antiresonance (FMAR, absorption minimum
-/// at lower field) from one effective permeability. Saturated state only. Gaussian units, time dependence exp(+iωt);
-/// Gilbert damping enters every stiffness field as H → H + iαΩ.
+/// at lower field) from one effective permeability. Gaussian units, time dependence exp(+iωt); Gilbert damping enters
+/// every stiffness field as H → H + iαΩ.
 /// <para>
 /// H0 = H − N·J; stiffness fields: config A (H ⊥ c) H_a = H0 − H_K, H_b = H0; config B (H ∥ c) H_a = H_b = H0 + H_K.
 /// a = H_a + iαΩ, b = H_b + J + iαΩ, μ_eff = ((a + J)·b − Ω²) / (a·b − Ω²): the denominator vanishes at the FMR,
@@ -49,8 +64,18 @@ public readonly record struct BulkCpwParameters(
 /// in the dispersive part (φ = 0: pure absorption; far from resonance R → cos(φ − π/4)).
 /// </para>
 /// <para>
-/// Valid only where the sample is saturated, H ≥ <see cref="SaturationField"/>; below it the formulas still give
-/// numbers, but not the physics. <see cref="FitRangeStart"/> is the lowest field worth fitting.
+/// These hold where the sample is saturated, H ≥ <see cref="SaturationField"/>; below it they still give numbers, but
+/// not the physics. <see cref="FitRangeStart"/> is the lowest field worth fitting.
+/// </para>
+/// <para>
+/// Config A with a <see cref="BulkCpwParameters.WallCoupling"/> κ adds the absorption of the domain state below
+/// H_s = H_K + N·J (a rough model, less certain than the rest) to the saturated one at every field,
+/// R = R_sat + w·R_dom (w = <see cref="BulkCpwParameters.DomainWeight"/>), instead of switching between them at H_s.
+/// The domain state's damping is c·α (c = <see cref="BulkCpwParameters.DomainDampingFactor"/>), e.g. for a line
+/// broadened by the spread of domains. Domain state (<see cref="DomainStatePermeability"/>): with
+/// sin ψ = H/H_s, H_a = (H_K + κJ)·cos²ψ, H_b = H_K and only the part p = sin²ψ of the CPW field drives the mode,
+/// μ_dom = ((a + pJ)·b − Ω²) / (a·b − Ω²). From H_s up it keeps its value at H_s (ψ = 90°: H_a = 0, H_b = H_K, p = 1),
+/// so it adds a constant to R and nothing to dR/dH there.
 /// </para>
 /// </summary>
 public static class BulkCpwModel
@@ -72,24 +97,51 @@ public static class BulkCpwModel
     public static double DemagFactor(CpwConfiguration configuration) =>
         configuration == CpwConfiguration.A ? DemagFactorA : DemagFactorB;
 
-    /// <summary>μ_eff at field <paramref name="fieldKOe"/>.</summary>
-    public static Complex EffectivePermeability(double fieldKOe, in BulkCpwParameters p) => Compute(fieldKOe, p).Mu;
-
-    /// <summary>Normalised surface resistance R = Re[e^(−iφ)·√(iμ_eff)]; <paramref name="phi"/> in radians.</summary>
-    public static double Absorption(double fieldKOe, in BulkCpwParameters p, double phi = 0) =>
-        (Complex.FromPolarCoordinates(1, -phi) * Root(Compute(fieldKOe, p).Mu)).Real;
+    /// <summary>μ_eff of the saturated state at field <paramref name="fieldKOe"/> (the wall coupling is ignored).</summary>
+    public static Complex EffectivePermeability(double fieldKOe, in BulkCpwParameters p) =>
+        Compute(fieldKOe, p, domain: false).Mu;
 
     /// <summary>
-    /// dR/dH (per kOe), analytic: both stiffness fields have slope 1 in H, so dμ/dH = (num'·den − num·den')/den² with
-    /// num' = (a + J) + b, den' = a + b, and dR/dH = Re[e^(−iφ)·i·dμ/dH / (2√(iμ))].
+    /// μ_dom of the config A domain state at field <paramref name="fieldKOe"/> (damping c·α), with the value at H_s from
+    /// H_s up.
+    /// Throws unless <see cref="BulkCpwParameters.DomainState"/>.
+    /// </summary>
+    public static Complex DomainStatePermeability(double fieldKOe, in BulkCpwParameters p) =>
+        p.DomainState
+            ? Compute(fieldKOe, p, domain: true).Mu
+            : throw new ArgumentException("The domain state needs config A and a wall coupling.", nameof(p));
+
+    /// <summary>
+    /// Normalised surface resistance R = Re[e^(−iφ)·√(iμ_eff)], plus <see cref="BulkCpwParameters.DomainWeight"/> times
+    /// the same of μ_dom with <see cref="BulkCpwParameters.DomainState"/>; <paramref name="phi"/> in radians.
+    /// </summary>
+    public static double Absorption(double fieldKOe, in BulkCpwParameters p, double phi = 0)
+    {
+        var rotation = Complex.FromPolarCoordinates(1, -phi);
+        var r = (rotation * Root(Compute(fieldKOe, p, domain: false).Mu)).Real;
+        return p.DomainState ? r + p.DomainWeight * (rotation * Root(Compute(fieldKOe, p, domain: true).Mu)).Real : r;
+    }
+
+    /// <summary>
+    /// dR/dH (per kOe) of <see cref="Absorption"/>, analytic: dμ/dH = (num'·den − num·den')/den² with
+    /// num' = (H_a' + p'J)·b + (a + pJ)·H_b' and den' = H_a'·b + a·H_b', and dR/dH = Re[e^(−iφ)·i·dμ/dH / (2√(iμ))].
+    /// Saturated, both stiffness fields have slope 1 and p = 1, so num' = (a + J) + b and den' = a + b.
     /// </summary>
     public static double AbsorptionDerivative(double fieldKOe, in BulkCpwParameters p, double phi = 0)
     {
-        var s = Compute(fieldKOe, p);
-        var dNum = s.A + p.PolarizationKG + s.B;
-        var dDen = s.A + s.B;
+        var rotation = Complex.FromPolarCoordinates(1, -phi);
+        var d = Derivative(Compute(fieldKOe, p, domain: false), p.PolarizationKG, rotation);
+        return p.DomainState
+            ? d + p.DomainWeight * Derivative(Compute(fieldKOe, p, domain: true), p.PolarizationKG, rotation)
+            : d;
+    }
+
+    private static double Derivative(in State s, double j, Complex rotation)
+    {
+        var dNum = (s.DHa + s.DP * j) * s.B + (s.A + s.P * j) * s.DHb;
+        var dDen = s.DHa * s.B + s.A * s.DHb;
         var dMu = (dNum * s.Den - s.Num * dDen) / (s.Den * s.Den);
-        return (Complex.FromPolarCoordinates(1, -phi) * Complex.ImaginaryOne * dMu / (2 * Root(s.Mu))).Real;
+        return (rotation * Complex.ImaginaryOne * dMu / (2 * Root(s.Mu))).Real;
     }
 
     /// <summary>
@@ -122,10 +174,11 @@ public static class BulkCpwModel
         (p.Configuration == CpwConfiguration.A ? p.AnisotropyFieldKOe : 0) + p.DemagFactor * p.PolarizationKG;
 
     /// <summary>
-    /// Lowest field (kOe) worth fitting: <see cref="SaturationField"/> + 0.3 kOe for config A, + 0.2 kOe for config B.
+    /// Lowest field (kOe) worth fitting: <see cref="SaturationField"/> + 0.3 kOe for config A, + 0.2 kOe for config B;
+    /// 0 with the domain state (<see cref="BulkCpwParameters.DomainState"/>), which covers all fields.
     /// </summary>
     public static double FitRangeStart(in BulkCpwParameters p) =>
-        SaturationField(p) + (p.Configuration == CpwConfiguration.A ? 0.3 : 0.2);
+        p.DomainState ? 0 : SaturationField(p) + (p.Configuration == CpwConfiguration.A ? 0.3 : 0.2);
 
     /// <summary>
     /// H_K (kOe) that puts the undamped FMR (<see cref="FmrField"/>) at <paramref name="fmrFieldKOe"/>; the H_K of
@@ -166,22 +219,47 @@ public static class BulkCpwModel
     public static double AnisotropyConstant(double anisotropyFieldKOe, double polarizationKG) =>
         1e5 * anisotropyFieldKOe * polarizationKG / (8 * Math.PI);
 
-    private readonly record struct State(Complex Mu, Complex Num, Complex Den, Complex A, Complex B);
+    /// <summary>
+    /// μ_eff with its parts, the driven fraction P of the CPW field and the slopes in H of H_a, H_b and P.
+    /// </summary>
+    private readonly record struct State(
+        Complex Mu, Complex Num, Complex Den, Complex A, Complex B, double P, double DHa, double DHb, double DP);
 
-    private static State Compute(double fieldKOe, in BulkCpwParameters p)
+    /// <summary>
+    /// The saturated state, or with <paramref name="domain"/> the domain state (with its damping, held at its H_s value
+    /// above H_s).
+    /// </summary>
+    private static State Compute(double fieldKOe, in BulkCpwParameters p, bool domain)
     {
         var om = p.OmegaKOe;
         var j = p.PolarizationKG;
-        var h0 = fieldKOe - p.DemagFactor * j;
-        var (ha, hb) = p.Configuration == CpwConfiguration.A
-            ? (h0 - p.AnisotropyFieldKOe, h0)
-            : (h0 + p.AnisotropyFieldKOe, h0 + p.AnisotropyFieldKOe);
-        var damping = new Complex(0, p.Damping * om);
+        var hk = p.AnisotropyFieldKOe;
+        double ha, hb, driven = 1, dHa = 1, dHb = 1, dDriven = 0;
+        if (domain)
+        {
+            // Domain state: sin ψ = H/H_s, cos²ψ = 1 − sin²ψ; saturated (ψ = ±90°, no slope) from H_s up.
+            var hs = SaturationField(p);
+            var stiffness = hk + p.WallCoupling!.Value * j;
+            var inside = Math.Abs(fieldKOe) < hs;
+            var sin = inside ? fieldKOe / hs : Math.Sign(fieldKOe);
+            ha = stiffness * (1 - sin * sin);
+            hb = hk;
+            driven = sin * sin;
+            dHa = inside ? -2 * stiffness * sin / hs : 0;
+            dHb = 0;
+            dDriven = inside ? 2 * sin / hs : 0;
+        }
+        else
+        {
+            var h0 = fieldKOe - p.DemagFactor * j;
+            (ha, hb) = p.Configuration == CpwConfiguration.A ? (h0 - hk, h0) : (h0 + hk, h0 + hk);
+        }
+        var damping = new Complex(0, (domain ? p.DomainDampingFactor : 1) * p.Damping * om);
         var a = ha + damping;
         var b = hb + j + damping;
-        var num = (a + j) * b - om * om;
+        var num = (a + driven * j) * b - om * om;
         var den = a * b - om * om;
-        return new State(num / den, num, den, a, b);
+        return new State(num / den, num, den, a, b, driven, dHa, dHb, dDriven);
     }
 
     /// <summary>√(iμ) on the branch with non-negative real part.</summary>

@@ -115,6 +115,14 @@ The range is saved with the fit.
    The model holds only in the saturated state, so set the fit range above it: config A from HK + N·4πMs + 0.3 kOe,
    config B from N·4πMs + 0.2 kOe. The marks show the FMR (centre) and the FMAR (left), without damping. Carried over
    to the next spectrum, f takes that spectrum's frequency.
+
+   **FMR + FMAR derivative, H ⊥ c, below and above saturation (config A)** adds the domain state below the
+   saturation field H_s = HK + N·4πMs to the saturated config A curve, so one curve covers the whole sweep: the
+   saturated term applies at every field, the domain-state term below H_s (above H_s it adds nothing). Three more
+   parameters, all free, belong to the domain-state term: the wall coupling κ (0–1, starts at 0.5), cA, its amplitude
+   as a multiple of A, and cα, its damping as a multiple of α (both start at 1, i.e. as the saturated term). A cα
+   above 1 broadens the domain-state line, which in a real sample is spread by the domains. The right mark is H_s. The
+   domain-state model is rough, and its slope ends abruptly at H_s.
 2. Adjust the selected peak by hand if needed: entries and sliders for every parameter, the slim slider between the
    plots for the resonance field, limits (min/max; blue and red shading show the forbidden range; widths never go
    below 0.1 Oe, whatever their limit), a checkbox per

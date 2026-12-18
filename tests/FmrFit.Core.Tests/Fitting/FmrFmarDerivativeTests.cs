@@ -8,6 +8,7 @@ public class FmrFmarDerivativeTests
 {
     private static readonly FmrFmarDerivative ShapeA = (FmrFmarDerivative)PeakShapes.ById("FmrFmarDerivativeA")!;
     private static readonly FmrFmarDerivative ShapeB = (FmrFmarDerivative)PeakShapes.ById("FmrFmarDerivativeB")!;
+    private static readonly FmrFmarDerivative ShapeDomains = (FmrFmarDerivative)PeakShapes.ById("FmrFmarDerivativeADomains")!;
 
     // [HK (Oe), 4πMs (G), g, α, φ (°), A (mV·Oe), N, f (GHz)]: the reference parameters of the spec at 50 GHz.
     private static double[] Reference(CpwConfiguration c) =>
@@ -32,7 +33,7 @@ public class FmrFmarDerivativeTests
     {
         Assert.Equal(CpwConfiguration.A, ShapeA.Configuration);
         Assert.Equal(CpwConfiguration.B, ShapeB.Configuration);
-        Assert.Equal(2, PeakShapes.All.OfType<FmrFmarDerivative>().Count());
+        Assert.Equal(3, PeakShapes.All.OfType<FmrFmarDerivative>().Count());
         Assert.Equal(8, ShapeA.ParameterNames.Count);
         Assert.Equal(8, ShapeA.ParameterKinds.Count);
         Assert.Equal(8, ShapeA.DefaultFixed.Count);
@@ -201,22 +202,129 @@ public class FmrFmarDerivativeTests
         Assert.Same(lorentzian, lorentzian.WithFrequency(150));
     }
 
-    [Fact]
-    public void Survives_a_fit_file_round_trip()
+    [Theory]
+    [InlineData("FmrFmarDerivativeA")]
+    [InlineData("FmrFmarDerivativeADomains")]
+    [InlineData("FmrFmarDerivativeB")]
+    public void Survives_a_fit_file_round_trip(string id)
     {
-        var p = Reference(CpwConfiguration.B);
-        var field = Field(1000, 15000, 20);
-        var signal = Synthetic(ShapeB, field, p, 0);
-        var peak = PeakFitter.GuessPeak(ShapeB, field, signal, [], frequencyGHz: 50);
+        var shape = (FmrFmarDerivative)PeakShapes.ById(id)!;
+        var p = Reference(shape.Configuration);
+        if (shape.DomainState)
+            p = [.. p, 0.4, 2, 3];
+        var field = Field(1000, 25000, 20);
+        var signal = Synthetic(shape, field, p, 0);
+        var peak = PeakFitter.GuessPeak(shape, field, signal, [], frequencyGHz: 50);
         var result = PeakFitter.Evaluate(field, signal, [peak]);
 
         var file = FitFileConversion.ToFitFile("x.csv", [peak], result, DateTimeOffset.Now, data: SignalView.Signal);
         var back = FitFileConversion.ToPeaks(file)[0];
 
-        Assert.Same(ShapeB, back.Shape);
+        Assert.Same(shape, back.Shape);
         Assert.Equal(peak.Parameters, back.Parameters);
         Assert.Equal(peak.Fixed, back.Fixed);
-        Assert.Equal(["Oe", "G", "1", "1", "deg", "mV*Oe", "1", "GHz"], file.Peaks[0].Parameters.Select(x => x.Unit));
+        string[] units = ["Oe", "G", "1", "1", "deg", "mV*Oe", "1", "GHz"];
+        Assert.Equal(shape.DomainState ? [.. units, "1", "1", "1"] : units, file.Peaks[0].Parameters.Select(x => x.Unit));
+    }
+
+    // ---- Config A below and above saturation ----
+
+    [Fact]
+    public void Domain_state_shape_is_config_A_with_free_wall_coupling_amplitude_and_damping_factors()
+    {
+        Assert.True(ShapeDomains.DomainState);
+        Assert.Equal(CpwConfiguration.A, ShapeDomains.Configuration);
+        Assert.Equal([.. ShapeA.ParameterNames, "κ", "cA", "cα"], ShapeDomains.ParameterNames);
+        Assert.Equal([.. ShapeA.ParameterKinds, .. Enumerable.Repeat(ParameterKind.Dimensionless, 3)], ShapeDomains.ParameterKinds);
+        Assert.Equal([.. ShapeA.DefaultFixed, false, false, false], ShapeDomains.DefaultFixed);
+        Assert.False(ShapeA.DomainState);
+        Assert.Throws<ArgumentException>(() => new FmrFmarDerivative(CpwConfiguration.B, domainState: true));
+    }
+
+    [Fact]
+    public void Domain_state_shape_equals_config_A_above_saturation_and_differs_below()
+    {
+        var a = Reference(CpwConfiguration.A);
+        double[] domains = [.. a, 0.4, 2, 3];
+        var hs = BulkCpwModel.SaturationField(ShapeA.ModelParameters(a)) * 1000;
+
+        foreach (var h in new[] { hs + 1, 12000, 21330, 30000 })
+            Assert.Equal(ShapeA.Evaluate(h, a), ShapeDomains.Evaluate(h, domains));
+        Assert.NotEqual(ShapeA.Evaluate(hs - 2000, a), ShapeDomains.Evaluate(hs - 2000, domains));
+    }
+
+    [Fact]
+    public void Domain_state_shape_marks_the_saturation_field()
+    {
+        double[] p = [.. Reference(CpwConfiguration.A), 0.4, 1, 1];
+        var markers = ShapeDomains.Markers(p)!.Value;
+
+        Assert.Equal((7.2 + 0.282 * 6) * 1000, markers.Right, 1e-9);
+        Assert.Equal(ShapeA.Markers(Reference(CpwConfiguration.A))!.Value.Center, markers.Center);
+    }
+
+    [Fact]
+    public void Domain_state_shape_passes_wall_coupling_amplitude_and_damping_factors_to_the_model()
+    {
+        double[] p = [.. Reference(CpwConfiguration.A), 0.4, 2.5, 3];
+        var model = ShapeDomains.ModelParameters(p);
+
+        Assert.Equal((0.4, 2.5, 3.0), (model.WallCoupling!.Value, model.DomainWeight, model.DomainDampingFactor));
+        // A = 1000 mV·Oe: the curve in mV is dR/dH per kOe.
+        Assert.Equal(BulkCpwModel.AbsorptionDerivative(5.5, model), ShapeDomains.Evaluate(5500, p), 1e-12);
+    }
+
+    [Fact]
+    public void GuessPeak_for_the_domain_state_starts_like_config_A_with_the_typical_wall_coupling()
+    {
+        var truth = Reference(CpwConfiguration.A);
+        var field = Field(1000, 30000, 10);
+        var signal = Synthetic(ShapeA, field, truth, 0);
+
+        var a = PeakFitter.GuessPeak(ShapeA, field, signal, [], frequencyGHz: 50);
+        var domains = PeakFitter.GuessPeak(ShapeDomains, field, signal, [], frequencyGHz: 50);
+
+        Assert.Equal(a.Parameters, domains.Parameters[..8]);
+        Assert.Equal([FmrFmarDerivative.TypicalWallCoupling, 1, 1], domains.Parameters[8..]);
+        Assert.Equal(new ParameterRange(0, 1), domains.Range(8));
+        Assert.Equal(new ParameterRange(0, 10), domains.Range(9));
+        Assert.Equal(new ParameterRange(0.1, 30), domains.Range(10));
+    }
+
+    [Fact]
+    public void Round_trip_below_and_above_saturation_recovers_the_domain_state_parameters()
+    {
+        // 24 GHz as the cperpH sample: the broadened domain-state mode lies below H_s, the FMR above.
+        double[] truth = [7150, 6000, 2, 0.03, 10, 8, 0.282, 24, 0.3, 3, 5];
+        var field = Field(500, 18000, 10);
+        var noise = 0.01 * field.Max(h => Math.Abs(ShapeDomains.Evaluate(h, truth)));
+        var signal = Synthetic(ShapeDomains, field, truth, noise);
+
+        var result = PeakFitter.Fit(field, signal, [PeakFitter.GuessPeak(ShapeDomains, field, signal, [], frequencyGHz: 24)]);
+
+        var fitted = result.Peaks[0];
+        foreach (var k in new[] { 0, 3, 4, 5, 8, 9, 10 })
+            Assert.True(Math.Abs(fitted.Parameters[k] - truth[k]) < 4 * fitted.Errors![k],
+                $"{ShapeDomains.ParameterNames[k]}: {fitted.Parameters[k]} ± {fitted.Errors[k]}, true {truth[k]}");
+    }
+
+    [Fact]
+    public void Fits_a_real_measurement_below_and_above_saturation()
+    {
+        // H ⊥ c at 24 GHz from 1 kOe: the broad domain-state mode at 5–8 kOe and the FMR near 13 kOe. With its own
+        // amplitude and damping the domain state follows the data (R² 0.97); the sample is not a perfect crystal.
+        var (field, signal, frequency) = UpSweep("MM100610_cperpH_24G.csv", 1000, 16000);
+        var peak = PeakFitter.GuessPeak(ShapeDomains, field, signal, [], frequencyGHz: frequency);
+        var background = PeakFitter.GuessPeak(new Core.Fitting.LinearBackground(), field, signal, [peak]);
+
+        var result = PeakFitter.Fit(field, signal, [peak, background]);
+
+        var fitted = result.Peaks[0];
+        Assert.InRange(fitted.Parameters[0], 6900, 7300);
+        Assert.InRange(fitted.Parameters[8], 0.2, 0.5);   // κ ≈ 0.34
+        Assert.InRange(fitted.Parameters[9], 2, 8);       // cA ≈ 4.3
+        Assert.InRange(fitted.Parameters[10], 3, 12);     // cα ≈ 7.1
+        Assert.True(result.RSquared > 0.95, $"R² = {result.RSquared}");
     }
 
     /// <summary>Up sweep of a real measurement inside [min, max] Oe: field and X in mV.</summary>
