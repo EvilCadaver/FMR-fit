@@ -13,16 +13,20 @@
                 BorderThickness="1,0,0,0" BorderBrush="#40808080">
             <DockPanel>
                 <!-- Outside the scroll area so it stays visible; right margin aligns it with the scrolled inputs. -->
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,*" ColumnSpacing="8" Margin="0,0,16,8">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,*,*" ColumnSpacing="8" Margin="0,0,16,8">
                     <Button Grid.Column="0" Name="SaveButton" Content="Save" Classes="accent"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             ToolTip.Tip="Save the fit next to the work file ([name].fit.csv) and close"
                             Click="SaveButton_Click" />
-                    <Button Grid.Column="1" Name="NextButton" Content="Next"
+                    <Button Grid.Column="1" Name="PrevButton" Content="Prev"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            ToolTip.Tip="Save the fit if it changed and open the previous work file of the main list (before the first, the last). A file without fitted peaks starts with the current peaks (unsaved)."
+                            Click="PrevButton_Click" />
+                    <Button Grid.Column="2" Name="NextButton" Content="Next"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             ToolTip.Tip="Save the fit if it changed and open the next work file of the main list (after the last, the first). A file without fitted peaks starts with the current peaks (unsaved)."
                             Click="NextButton_Click" />
-                    <Button Grid.Column="2" Name="DiscardButton" Content="Discard"
+                    <Button Grid.Column="3" Name="DiscardButton" Content="Discard"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             ToolTip.Tip="Close without saving (asks first if there are unsaved changes)"
                             Click="DiscardButton_Click" />

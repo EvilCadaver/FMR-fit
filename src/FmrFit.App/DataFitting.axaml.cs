@@ -129,7 +129,7 @@ public partial class DataFitting : Window
         };
     }
 
-    /// <summary>The readable work files of the main window, in its order; Next steps through them.</summary>
+    /// <summary>The readable work files of the main window, in its order; Prev and Next step through them.</summary>
     public IReadOnlyList<(string Path, WorkFile File)> WorkFiles { get; init; } = [];
 
     /// <summary>Index in <see cref="WorkFiles"/> of the work file to fit first.</summary>
@@ -298,7 +298,7 @@ public partial class DataFitting : Window
     /// <summary>
     /// Shows work file <paramref name="index"/> of <see cref="WorkFiles"/> with the peaks of its saved fit, if any.
     /// A fit file that cannot be read leaves no peaks and a message. Without a fit file, or with one that has no peaks,
-    /// <paramref name="carry"/> (the previous file's peaks, if any) becomes the starting fit, unsaved until Next or Save.
+    /// <paramref name="carry"/> (the previous file's peaks, if any) becomes the starting fit, unsaved until Prev, Next or Save.
     /// </summary>
     private void LoadWorkFile(int index, bool keepView = false, IReadOnlyList<Peak>? carry = null)
     {
@@ -404,22 +404,27 @@ public partial class DataFitting : Window
             Close();
     }
 
+    private void PrevButton_Click(object? sender, RoutedEventArgs e) => Step(-1);
+
+    private void NextButton_Click(object? sender, RoutedEventArgs e) => Step(+1);
+
     /// <summary>
-    /// Saves only if the fit changed, so stepping through files creates no fit files for unfitted ones. Changes that
-    /// leave no peaks are saved only over an existing fit file (e.g. all its peaks removed). If the next file has no
-    /// fitted peaks, the current peaks carry over to it when it shows the same physical quantity; they are written only
-    /// when Next or Save is pressed there.
+    /// Opens the work file <paramref name="direction"/> (+1 next, −1 previous) places on in the list, wrapping around
+    /// at either end. Saves only if the fit changed, so stepping through files creates no fit files for unfitted ones.
+    /// Changes that leave no peaks are saved only over an existing fit file (e.g. all its peaks removed). If the file
+    /// stepped to has no fitted peaks, the current peaks carry over to it when it shows the same physical quantity;
+    /// they are written only when Prev, Next or Save is pressed there.
     /// </summary>
-    private void NextButton_Click(object? sender, RoutedEventArgs e)
+    private void Step(int direction)
     {
         if (WorkFiles.Count == 0)
             return;
         var save = _dirty && (_peaks.Count > 0 || FitFilePath is { } p && File.Exists(p));
         if (save && !SaveFit())
             return;
-        var next = (_current + 1) % WorkFiles.Count;
-        var carry = next != _current && CanCarryTo(WorkFiles[next].File) ? _peaks.ToList() : null;
-        LoadWorkFile(next, carry: carry);
+        var target = ((_current + direction) % WorkFiles.Count + WorkFiles.Count) % WorkFiles.Count;
+        var carry = target != _current && CanCarryTo(WorkFiles[target].File) ? _peaks.ToList() : null;
+        LoadWorkFile(target, carry: carry);
     }
 
     /// <summary>
