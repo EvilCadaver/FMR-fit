@@ -41,16 +41,20 @@
                         <TextBlock Text="Peaks" FontWeight="SemiBold" FontSize="15" />
                         <TextBlock Text="Add Function" Opacity="0.7" />
                         <ComboBox Name="ShapeSelector" HorizontalAlignment="Stretch" />
-                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                            <Button Grid.Column="0" Name="AddPeakButton" Content="Add peak"
+                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                            <Button Grid.Column="0" Name="AddPeakButton" Content="Add"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                     ToolTip.Tip="Add a peak on the largest feature the current peaks don't explain"
                                     Click="AddPeakButton_Click" />
-                            <Button Grid.Column="1" Name="RemovePeakButton" Content="Remove peak" IsEnabled="False"
+                            <Button Grid.Column="1" Name="DuplicatePeakButton" Content="Duplicate" IsEnabled="False"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="Split the selected peak into two equal peaks: a copy is added below it and the amplitudes of both are halved, so their sum is unchanged"
+                                    Click="DuplicatePeakButton_Click" />
+                            <Button Grid.Column="2" Name="RemovePeakButton" Content="Remove" IsEnabled="False"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                     ToolTip.Tip="Remove the selected peak"
                                     Click="RemovePeakButton_Click" />
-                            <Button Grid.Column="2" Name="ReloadButton" Content="Reload" IsEnabled="False"
+                            <Button Grid.Column="3" Name="ReloadButton" Content="Reload" IsEnabled="False"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                     ToolTip.Tip="Reload the peaks from the saved fit, discarding changes"
                                     Click="ReloadButton_Click" />
@@ -100,7 +104,7 @@
                                     Click="FixAllButton_Click" />
                         </Grid>
                         <TextBlock Name="AdjustHint" TextWrapping="Wrap" Opacity="0.7"
-                                   Text="No peaks yet. Choose a function and press Add peak." />
+                                   Text="No peaks yet. Choose a function and press Add." />
                         <!-- Rows for the selected peak's parameters are built in code: value and limit entries, and a
                              slider for each width and amplitude. The position moves with the slider under the graph. -->
                         <StackPanel Name="AdjustPanel" Spacing="2" />

@@ -87,13 +87,13 @@ When all measurements are imported, select the first spectrum in the list and pr
 shows the data with each peak and their sum on top, and the residual (data − fit) below.
 
 **Fit range.** Under the Save/Next/Discard buttons, two entries set the field range that is fitted (blue: lower end,
-red: upper end). Only points inside it are used by Add peak, Fit and Fit selected and counted in the Result
+red: upper end). Only points inside it are used by Add, Fit and Fit selected and counted in the Result
 statistics; the graph zooms to the range (plus 5 % on each side) and greys out everything outside it. Use it to fit
 the FMR line without features elsewhere in the spectrum pulling the fit — e.g. an FMAR dip at low field with its
 raised baseline. The entries are kept inside the data and min below max; an empty entry means the end of the data.
 The range is saved with the fit.
 
-1. Choose a function under **Add Function** and press **Add peak**. A line shape is placed on the largest feature
+1. Choose a function under **Add Function** and press **Add**. A line shape is placed on the largest feature
    the current peaks don't explain; a **Linear background** `c + s·H` is placed as the straight line through what
    they leave. Add as many as needed — e.g. one line plus a background for a resonance sitting on an offset or tilted
    baseline. Which line shape suits depends on what the spectrum shows:
@@ -104,6 +104,10 @@ The range is saved with the fit.
    and dispersion (A2) parts, and the Lorentzian is the integral of the Lorentzian derivative with the same xc, w, A1,
    A2: fitting dP/dH or its integral gives the same parameters. The units of the amplitudes follow the data shown
    (e.g. A1 in mV·Oe² for the Lorentzian derivative of a dP/dH signal, mV·Oe for the Lorentzian of a ~P signal).
+
+   **Duplicate** splits the selected peak into two equal peaks, e.g. to fit two overlapping lines starting from one:
+   a copy is added below it, and in both the amplitudes (and a line's offset and slope) are halved, so their sum is
+   the same curve as before. Move one of them and fit.
 
    For a bulk metallic crystal lying on the coplanar waveguide (easy axis c along its long edge), **FMR + FMAR
    derivative, H ⊥ c (config A)** and **H ∥ c (config B)** fit the FMR and the antiresonance (FMAR) of dP/dH as one

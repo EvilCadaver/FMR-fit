@@ -230,6 +230,17 @@ public partial class DataFitting : Window
         ShowResult();
     }
 
+    /// <summary>Splits the selected peak into two equal halves (see <see cref="PeakDuplication"/>) and selects the copy.</summary>
+    private void DuplicatePeakButton_Click(object? sender, RoutedEventArgs e)
+    {
+        var index = SelectedIndex;
+        if (index < 0)
+            return;
+        _peaks = PeakDuplication.Duplicate(_peaks, index);
+        MarkDirty();
+        Update(Statistics(), select: index + 1);
+    }
+
     private void RemovePeakButton_Click(object? sender, RoutedEventArgs e)
     {
         var index = SelectedIndex;
@@ -480,6 +491,7 @@ public partial class DataFitting : Window
     private void UpdateSelectionButtons()
     {
         RemovePeakButton.IsEnabled = SelectedIndex >= 0;
+        DuplicatePeakButton.IsEnabled = SelectedIndex >= 0;
         FitSelectedButton.IsEnabled = SelectedIndex >= 0;
     }
 
@@ -509,7 +521,7 @@ public partial class DataFitting : Window
         _controls = [];
         var peak = SelectedPeak;
         AdjustHint.Text = _peaks.Count == 0
-            ? "No peaks yet. Choose a function and press Add peak."
+            ? "No peaks yet. Choose a function and press Add."
             : peak is null ? "Select a peak to adjust it." : "";
         AdjustHint.IsVisible = AdjustHint.Text.Length > 0;
         XcSlider.IsEnabled = peak is not null && PositionIndex(peak) >= 0;
